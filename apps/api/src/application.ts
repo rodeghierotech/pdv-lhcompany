@@ -15,8 +15,9 @@ import { reportRoutes } from './modules/reports/routes.js';
 import { inventoryRoutes } from './modules/inventory/routes.js';
 import { salesRoutes } from './modules/sales/routes.js';
 import { syncRoutes } from './modules/sync/routes.js';
-import { createNuvemshopDeps } from './modules/nuvemshop/index.js';
+import { createNuvemshopDeps, runCycle } from './modules/nuvemshop/index.js';
 import type { NuvemshopDeps } from './modules/nuvemshop/index.js';
+import { registerNuvemshopCron } from './modules/nuvemshop/cron.js';
 import { nuvemshopRoutes } from './modules/nuvemshop/routes.js';
 import { settingsRoutes } from './modules/settings/routes.js';
 import { AppError } from './shared/errors.js';
@@ -61,7 +62,7 @@ export async function buildApp({
               ? { transport: { target: 'pino-pretty' } }
               : {}),
           },
-    trustProxy: true, // atrás do proxy do Render
+    trustProxy: true, // atrás do proxy da plataforma
     bodyLimit: 1_048_576,
   });
 
@@ -122,7 +123,9 @@ export async function buildApp({
   await app.register(debtRoutes, { pool });
   await app.register(reportRoutes, { pool });
   await app.register(syncRoutes, { pool, env });
-  await app.register(nuvemshopRoutes, { deps: createNuvemshopDeps(pool, env, nuvemshop) });
+  const deps = createNuvemshopDeps(pool, env, nuvemshop);
+  await app.register(nuvemshopRoutes, { deps });
+  registerNuvemshopCron(app, env.CRON_SECRET, () => runCycle(deps));
 
   return app;
 }

@@ -30,6 +30,15 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Preparar papéis e privilégios da Data API no PostgreSQL de teste
+        env:
+          PGPASSWORD: pdv_ci
+        run: |
+          psql -h localhost -U pdv -d pdv_test -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon nologin;
+          create role authenticated nologin;
+          alter default privileges grant all on tables to anon, authenticated;
+          SQL
       - run: pnpm check
       - name: Preparar banco E2E
         run: |
@@ -39,5 +48,6 @@ jobs:
       - run: pnpm --filter @pdv/e2e exec playwright install --with-deps chromium
       - run: pnpm e2e
         env:
+          DATABASE_POOL_MAX: '1'
           E2E_ADMIN_EMAIL: admin@lh.dev
           E2E_ADMIN_PASSWORD: senha-dev-12345

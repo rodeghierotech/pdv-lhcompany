@@ -1,11 +1,13 @@
-import { buildApp } from './app.js';
+import { buildApp } from './application.js';
 import { loadEnv } from './config/env.js';
 import { createPool } from './db/pool.js';
 
 const env = loadEnv();
-// Erros de conexões ociosas do pool (ex.: Neon encerrando conexões) são registrados, não fatais.
-const pool = createPool(env.DATABASE_URL, (err) =>
-  console.error('erro no pool de conexões:', err.message),
+// Erros de conexões ociosas do pool (ex.: banco encerrando conexões) são registrados, não fatais.
+const pool = createPool(
+  env.DATABASE_URL,
+  (err) => console.error('erro no pool de conexões:', err.message),
+  { max: env.DATABASE_POOL_MAX },
 );
 const app = await buildApp({ env, pool });
 

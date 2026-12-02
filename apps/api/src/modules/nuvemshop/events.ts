@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { many, maybeOne, withTransaction } from '../../db/pool.js';
 import { recordAudit } from '../audit/service.js';
 import {
@@ -26,6 +26,8 @@ export const SUBSCRIBED_EVENTS = [
   'product/updated',
   'product/deleted',
 ] as const;
+
+const EVENT_LEASE_MS = 5 * 60_000;
 
 /** Verificação do cabeçalho `x-linkedstore-hmac-sha256` = HMAC-SHA256(secret do app, corpo cru), hex. */
 export function verifyWebhookSignature(
@@ -106,11 +108,12 @@ async function finish(
   deps: NuvemshopDeps,
   id: string,
   status: 'processado' | 'ignorado',
-  note: string | null = null,
+  token: string,
 ) {
   await deps.pool.query(
-    'update integration_events set status = $2, processed_at = now(), last_error = $3 where id = $1',
-    [id, status, note],
+    `update integration_events set status = $2, processed_at = now(), last_error = null,
+       processing_token = null where id = $1 and processing_token = $3`,
+    [id, status, token],
   );
 }
 
@@ -175,22 +178,27 @@ export async function processEvents(deps: NuvemshopDeps, limit = 20): Promise<Pr
   const ctx = await activeApi(deps);
   if (!ctx) return { ...stats, skipped: 'sem_conexao_ativa' };
 
+  const token = randomUUID();
   const claimed = await withTransaction(deps.pool, async (tx) =>
     many<EventRow>(
       tx,
-      `update integration_events set status = 'processando', attempts = attempts + 1
+      `update integration_events set status = 'processando', processing_token = $4,
+         next_attempt_at = coalesce($1::timestamptz, now()) + ($5::int * interval '1 millisecond'),
+         attempts = case when status = 'processando' then greatest(attempts, 1) else attempts + 1 end
        where id in (select id from integration_events
-                    where status in ('pendente', 'falha') and next_attempt_at <= coalesce($1::timestamptz, now()) and attempts < $2
+                    where next_attempt_at <= coalesce($1::timestamptz, now()) and (
+                      (status in ('pendente', 'falha') and attempts < $2) or status = 'processando'
+                    )
                     order by received_at limit $3 for update skip locked)
        returning id, event, entity_id, attempts`,
-      [deps.now ? deps.now() : null, MAX_ATTEMPTS, limit],
+      [deps.now ? deps.now() : null, MAX_ATTEMPTS, limit, token, EVENT_LEASE_MS],
     ),
   );
 
   for (const ev of claimed) {
     try {
       const res = await handleEvent(deps, ev, ctx);
-      await finish(deps, ev.id, res);
+      await finish(deps, ev.id, res, token);
       if (res === 'ignorado') stats.ignored++;
       else stats.processed++;
     } catch (err) {
@@ -198,8 +206,10 @@ export async function processEvents(deps: NuvemshopDeps, limit = 20): Promise<Pr
       const message = err instanceof Error ? err.message : String(err);
       if (await handleAuthFailure(deps, err)) {
         await deps.pool.query(
-          `update integration_events set status = 'falha', last_error = $2, next_attempt_at = $3, attempts = attempts - 1 where id = $1`,
-          [ev.id, message, new Date(nowOf(deps).getTime() + 15 * 60_000)],
+          `update integration_events set status = 'falha', last_error = $2, next_attempt_at = $3,
+             attempts = greatest(attempts - 1, 0), processing_token = null
+             where processing_token = $1`,
+          [token, message, new Date(nowOf(deps).getTime() + 15 * 60_000)],
         );
         break; // sem autorização: para o ciclo
       }
@@ -209,12 +219,14 @@ export async function processEvents(deps: NuvemshopDeps, limit = 20): Promise<Pr
           : backoffMs(ev.attempts, deps.random);
       const permanent = err instanceof NuvemshopError && err.kind === 'permanent';
       await deps.pool.query(
-        `update integration_events set status = 'falha', last_error = $2, next_attempt_at = $3, attempts = $4 where id = $1`,
+        `update integration_events set status = 'falha', last_error = $2, next_attempt_at = $3,
+           attempts = $4, processing_token = null where id = $1 and processing_token = $5`,
         [
           ev.id,
           message,
           new Date(nowOf(deps).getTime() + wait),
           permanent ? MAX_ATTEMPTS : ev.attempts,
+          token,
         ],
       );
     }

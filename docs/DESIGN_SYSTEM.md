@@ -60,4 +60,12 @@ Abas: Resumo, Produtos, Pendências, Pedidos online, Fila de estoque, Eventos (`
 
 ## Acessibilidade
 
+- Controles compartilhados usam altura mínima de 40 px, com 44 px para ponteiro de toque. O foco dos resultados de busca fica dentro da linha.
+- Cartões e diálogos usam sombras de elevação compartilhadas. Títulos equilibram a quebra de linha e tabelas, selos e campos monetários usam algarismos tabulares.
+- Botões dão feedback de pressão com escala de 0,96. O controle de quantidade do PDV usa a opção `static` para cliques repetidos. A entrada dos diálogos e as transições dos controles respeitam a preferência por movimento reduzido.
+
 Contraste AA, foco visível, `aria-label` em botões de ícone, diálogos via Radix (foco preso e `Esc`).
+
+## Carregamento das rotas
+
+As rotas autenticadas carregam sob demanda. Enquanto o código da rota é carregado, a navegação anuncia “Carregando.” com `role="status"`. A PWA inclui os módulos dessas rotas no precache para o acesso offline após a instalação do service worker.

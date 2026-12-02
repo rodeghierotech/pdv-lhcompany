@@ -44,8 +44,8 @@ Limitações aceitas: leitura→escrita do lote não é atômica na loja (uma ve
 
 **Infra**
 
-- [ ] Banco PostgreSQL 16 **de teste** (Neon branch ou local) e `DATABASE_URL`.
-- [ ] API acessível por **HTTPS público** (ex.: túnel `cloudflared`/`ngrok` ou Render de teste) — a Nuvemshop só entrega webhooks em HTTPS. Anote `PUBLIC_API_URL`.
+- [ ] Banco PostgreSQL 16 **de teste** (Supabase isolado ou local) e `DATABASE_URL`.
+- [ ] API acessível por **HTTPS público** (ex.: túnel `cloudflared`/`ngrok` ou Vercel de teste) — a Nuvemshop só entrega webhooks em HTTPS. Anote `PUBLIC_API_URL`.
 - [ ] Front servido em HTTPS (`WEB_URL`) e `CORS_ORIGINS` com essa origem.
 - [ ] `pnpm install && pnpm db:migrate` (aplica 001–007; confirme "Migrations aplicadas").
 - [ ] Primeiro admin: `ADMIN_NAME/ADMIN_EMAIL/ADMIN_PASSWORD pnpm --filter @pdv/api create-admin`.

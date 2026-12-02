@@ -56,10 +56,10 @@ export function Layout() {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-40 border-b bg-card">
+      <header className="sticky top-0 z-40 border-b bg-card shadow-surface">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
           <span className="text-base font-semibold">PDV · {STORE_NAME}</span>
-          <nav aria-label="Principal" className="flex flex-1 flex-wrap gap-1">
+          <nav aria-label="Principal" className="flex min-w-0 basis-full flex-wrap gap-1 lg:flex-1">
             {[
               ...(can('report:read') ? [{ to: '/painel', label: 'Painel', icon: BarChart3 }] : []),
               ...nav,
@@ -75,19 +75,23 @@ export function Layout() {
                 to={to}
                 className={({ isActive }) =>
                   cn(
-                    'inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground',
-                    isActive && 'bg-accent text-foreground',
+                    'inline-flex min-h-10 items-center gap-2 rounded-md border border-transparent px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground motion-safe:transition-colors motion-safe:duration-150 pointer-coarse:min-h-11',
+                    isActive && 'border-border bg-accent text-foreground',
                   )
                 }
               >
-                <Icon className="size-4" />
+                <Icon aria-hidden="true" className="size-4 shrink-0" />
                 {label}
               </NavLink>
             ))}
           </nav>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {cash.data && (
-              <Link to="/caixa" aria-label="Situação do caixa">
+              <Link
+                to="/caixa"
+                aria-label="Situação do caixa"
+                className="inline-flex min-h-10 items-center rounded-md pointer-coarse:min-h-11"
+              >
                 <Badge variant={cash.data.session ? 'success' : 'warning'}>
                   {cash.data.session
                     ? `Caixa #${cash.data.session.number} aberto`
@@ -96,7 +100,11 @@ export function Layout() {
               </Link>
             )}
             {(pending > 0 || conflicts > 0) && (
-              <Link to="/sincronizacao" aria-label="Sincronização pendente">
+              <Link
+                to="/sincronizacao"
+                aria-label="Sincronização pendente"
+                className="inline-flex min-h-10 items-center rounded-md pointer-coarse:min-h-11"
+              >
                 <Badge variant={conflicts > 0 ? 'destructive' : 'warning'} className="gap-1">
                   <RefreshCw className="size-3" />
                   {pending > 0 && `${pending} pendente(s)`}

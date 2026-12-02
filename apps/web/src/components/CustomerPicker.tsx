@@ -105,7 +105,7 @@ export function CustomerPicker({
             <li key={c.id}>
               <button
                 type="button"
-                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-accent"
+                className="flex min-h-10 w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-accent focus-visible:-outline-offset-2 pointer-coarse:min-h-11"
                 onClick={() => {
                   onChange(c);
                   setSearch('');
@@ -113,7 +113,7 @@ export function CustomerPicker({
               >
                 <span className="truncate">{c.name}</span>
                 {c.debtCents > 0 && (
-                  <span className="shrink-0 text-xs text-warning">
+                  <span className="shrink-0 text-xs text-warning tabular-nums">
                     deve {formatBRL(c.debtCents)}
                   </span>
                 )}

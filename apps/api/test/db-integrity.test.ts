@@ -16,7 +16,32 @@ beforeAll(async () => {
   );
   variantId = v.rows[0]!.id;
 });
-afterAll(() => ctx.close());
+afterAll(() => ctx?.close());
+
+it('habilita RLS em todas as tabelas do aplicativo sem criar policies públicas', async () => {
+  const { rows } = await ctx.pool.query<{ relname: string; relrowsecurity: boolean }>(`
+    select c.relname, c.relrowsecurity from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'r'
+  `);
+  expect(rows.map((row) => row.relname)).toContain('sales');
+  expect(rows.filter((row) => !row.relrowsecurity)).toEqual([]);
+  const policies = await ctx.pool.query("select 1 from pg_policies where schemaname = 'public'");
+  expect(policies.rowCount).toBe(0);
+});
+
+it('revoga os privilégios herdados na criação das tabelas e da view de vendas', async () => {
+  const { rows } = await ctx.pool.query<{ role: string; relation: string }>(`
+    select r.rolname as role, c.relname as relation
+    from pg_roles r
+    cross join pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where r.rolname in ('anon', 'authenticated')
+      and n.nspname = 'public' and c.relkind in ('r', 'v')
+      and has_table_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+  `);
+  expect(rows).toEqual([]);
+});
 
 const stock = async () =>
   (

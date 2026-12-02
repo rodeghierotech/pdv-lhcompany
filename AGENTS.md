@@ -9,7 +9,7 @@ Regras para humanos e agentes de IA. Em caso de conflito, a especificação orig
 3. **Regras de negócio no backend** (`apps/api/src/modules/*`). Componentes React só apresentam e coletam dados.
 4. **Dinheiro em centavos inteiros** (`number` inteiro, coluna `integer`/`bigint`). Nunca `float`.
 5. **Idempotência** em toda escrita financeira/de estoque (`idempotency_key`/`operation_id` com constraint `UNIQUE`).
-6. **Segredos só no backend**. Nada de credenciais no repositório; use `.env` (ignorado) e variáveis do Render.
+6. **Segredos só no backend**. Nada de credenciais no repositório; use `.env` (ignorado) e variáveis da Vercel e Supabase Vault.
 7. **Não simular**: o que não está implementado é marcado como tal em `PLANO.md`.
 
 ## Estrutura

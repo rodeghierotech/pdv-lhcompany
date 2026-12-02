@@ -19,7 +19,8 @@
     "test": "pnpm -r test",
     "e2e": "pnpm --filter @pdv/e2e e2e",
     "db:migrate": "pnpm --filter @pdv/api db:migrate",
-    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build"
+    "test:deploy": "node --test test/deployment-config.test.mjs",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:deploy && pnpm test && pnpm build"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

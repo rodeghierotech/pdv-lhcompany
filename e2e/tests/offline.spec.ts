@@ -109,3 +109,56 @@ test('vende offline, reinicia o navegador com venda pendente e sincroniza ao rec
 
   await closeOpenCash(request, token);
 });
+
+test('reenvia venda uma única vez quando o gateway perde a resposta após gravar', async ({
+  page,
+  request,
+}) => {
+  const token = await adminToken(request);
+  await closeOpenCash(request, token);
+  const open = await request.post(`${API}/cash/open`, {
+    headers: auth(token),
+    data: { idempotencyKey: crypto.randomUUID(), openingCents: 10_000 },
+  });
+  expect(open.ok(), await open.text()).toBeTruthy();
+
+  try {
+    const { sku, variantId } = await createStockedVariantFull(request, token, {
+      priceCents: 4500,
+      stock: 5,
+    });
+    await loginPreview(page);
+    await page.goto('/sincronizacao');
+    await expect(page.getByText(/válida até/)).toBeVisible({ timeout: 20_000 });
+    await page.goto('/vender');
+    await page.getByLabel('Buscar produto').fill(sku);
+    await page.getByLabel('Buscar produto').press('Enter');
+    await expect(page.getByTestId('total')).toContainText(brlPattern(4500));
+    await page.getByRole('button', { name: 'Dinheiro', exact: true }).click();
+
+    const gateway = { status: 503, contentType: 'text/html', body: '<html>Indisponível</html>' };
+    const headers = { 'access-control-allow-origin': PREVIEW };
+    await page.route(`${API}/health`, (route) => route.fulfill({ ...gateway, headers }));
+    await page.route(`${API}/sales`, async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      const saved = await route.fetch({ maxRetries: 0 });
+      if (!saved.ok()) return route.fulfill({ response: saved });
+      await route.fulfill({ ...gateway, headers });
+    });
+
+    await page.getByRole('button', { name: /Finalizar venda/ }).click();
+    await expect(page.getByTestId('offline-sale-banner')).toContainText(
+      'Venda salva neste aparelho',
+    );
+    expect(await stockOf(request, token, variantId)).toBe(4);
+
+    await page.unroute(`${API}/health`);
+    await page.unroute(`${API}/sales`);
+    await page.goto('/sincronizacao');
+    await expect(page.getByTestId('local-op')).toContainText('Confirmada', { timeout: 30_000 });
+    await expect(page.getByTestId('pending-count')).toHaveText('0');
+    expect(await stockOf(request, token, variantId)).toBe(4);
+  } finally {
+    await closeOpenCash(request, token);
+  }
+});

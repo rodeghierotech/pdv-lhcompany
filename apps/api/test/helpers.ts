@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { Role, UserDTO } from '@pdv/shared';
-import { buildApp } from '../src/app.js';
+import { buildApp } from '../src/application.js';
 import { loadEnv } from '../src/config/env.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { createPool } from '../src/db/pool.js';

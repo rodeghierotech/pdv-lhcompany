@@ -33,6 +33,7 @@
 ### Task 1: Pool compatível com Supavisor e serverless
 
 **Files:**
+
 - Modify: `apps/api/src/config/env.ts`
 - Modify: `apps/api/src/db/pool.ts`
 - Modify: `apps/api/src/server.ts`
@@ -42,6 +43,7 @@
 - Create: `apps/api/test/pool.test.ts`
 
 **Interfaces:**
+
 - Produces: `createPool(connectionString, onError?, { max? })` e `Env.DATABASE_POOL_MAX`.
 - Production callers pass the configured max; migration and administrative scripts keep explicit, bounded pools.
 
@@ -54,6 +56,7 @@
 ### Task 2: Entrypoint Fastify determinístico para Vercel
 
 **Files:**
+
 - Move: `apps/api/src/app.ts` → `apps/api/src/application.ts`
 - Modify: `apps/api/src/server.ts`
 - Modify: `apps/api/test/helpers.ts`
@@ -62,6 +65,7 @@
 - Create: `apps/api/test/deployment-entry.test.ts`
 
 **Interfaces:**
+
 - Preserves: `buildApp(options): Promise<FastifyInstance>` and `redactUrl()` exports.
 - Produces: `src/server.ts` as the only Vercel-recognized Fastify filename in `apps/api/src`.
 
@@ -74,6 +78,7 @@
 ### Task 3: Rota autenticada para um ciclo da Nuvemshop
 
 **Files:**
+
 - Modify: `apps/api/src/config/env.ts`
 - Create: `apps/api/src/modules/nuvemshop/cron.ts`
 - Modify: `apps/api/src/modules/nuvemshop/index.ts`
@@ -81,6 +86,7 @@
 - Create: `apps/api/test/cron.test.ts`
 
 **Interfaces:**
+
 - Produces: `registerNuvemshopCron(app, deps, secret, run?)` and `isAuthorizedCron(header, secret)`.
 - Consumes: existing `runCycle(deps)`; optional injected runner is test-only dependency injection, not a mock of domain behavior.
 - HTTP: `POST /internal/cron/nuvemshop`, `Authorization: Bearer <CRON_SECRET>`.
@@ -94,10 +100,12 @@
 ### Task 4: Proteção do schema para Supabase Data API
 
 **Files:**
+
 - Create: `apps/api/src/db/migrations/008_supabase_security.sql`
 - Modify: `apps/api/test/db-integrity.test.ts`
 
 **Interfaces:**
+
 - Produces: RLS enabled on every application table present after migration 007.
 - Behavior: conditional privilege revocation only when Supabase roles exist; local PostgreSQL remains supported.
 
@@ -111,6 +119,7 @@
 ### Task 5: Configuração dos dois projetos Vercel
 
 **Files:**
+
 - Create: `apps/api/vercel.json`
 - Create: `apps/web/vercel.json`
 - Create: `test/deployment-config.test.mjs`
@@ -118,6 +127,7 @@
 - Modify: `package.json`
 
 **Interfaces:**
+
 - API project root: `apps/api`, Fastify auto-detection, Node.js Function, no Vercel cron.
 - Web project root: `apps/web`, Vite output `dist`, SPA rewrite to `/index.html`.
 
@@ -130,6 +140,7 @@
 ### Task 6: Roteiro operacional Supabase/Vercel e documentação viva
 
 **Files:**
+
 - Create: `docs/DEPLOY_SUPABASE_VERCEL.md`
 - Modify: `.env.example`
 - Modify: `docs/env.homologacao.example`
@@ -140,6 +151,7 @@
 - Modify: `AGENTS.md`
 
 **Interfaces:**
+
 - Documents: two Vercel projects, environment scoping, Supavisor/direct URLs, migrations, Vault secrets, enabling `pg_cron`/`pg_net`, scheduling/unscheduling, CORS, rollback and smoke tests.
 - Produces no real credentials and performs no external deployment.
 
@@ -153,9 +165,11 @@
 ### Task 7: Final verification and handoff
 
 **Files:**
+
 - Modify only files required to fix failures caused by Tasks 1–6.
 
 **Interfaces:**
+
 - Verifies the complete deliverable; creates no cloud resources.
 
 - [ ] **Step 1: Run** `pnpm check` with `DATABASE_URL_TEST` set to the disposable database; require typecheck, lint, format, all tests and builds to pass.

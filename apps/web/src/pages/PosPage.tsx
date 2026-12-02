@@ -471,7 +471,7 @@ export function PosPage() {
                       <button
                         type="button"
                         disabled={v.stock <= 0}
-                        className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+                        className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left enabled:hover:bg-accent focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                         onClick={() => {
                           addVariant(v);
                           searchRef.current?.focus();
@@ -490,7 +490,7 @@ export function PosPage() {
                           <span className="block text-sm font-semibold tabular-nums">
                             {formatBRL(v.priceCents)}
                           </span>
-                          <span className="block text-xs text-muted-foreground">
+                          <span className="block text-xs text-muted-foreground tabular-nums">
                             {v.stock > 0 ? `${v.stock} em estoque` : 'Sem estoque'}
                           </span>
                         </span>
@@ -535,7 +535,7 @@ export function PosPage() {
                       <Button
                         variant="outline"
                         size="icon"
-                        className="size-9"
+                        static
                         aria-label={`Diminuir ${l.sku}`}
                         disabled={l.quantity <= 1}
                         onClick={() =>
@@ -551,7 +551,7 @@ export function PosPage() {
                       <Input
                         aria-label={`Quantidade ${l.sku}`}
                         inputMode="numeric"
-                        className="h-9 w-14 text-center tabular-nums"
+                        className="w-14 text-center tabular-nums"
                         value={l.quantity}
                         onChange={(e) =>
                           dispatch({
@@ -564,7 +564,7 @@ export function PosPage() {
                       <Button
                         variant="outline"
                         size="icon"
-                        className="size-9"
+                        static
                         aria-label={`Aumentar ${l.sku}`}
                         disabled={l.quantity >= l.stock}
                         onClick={() =>

@@ -5,11 +5,11 @@ Base reutilizável da Rodeghiero Tech. Primeira implantação: LH Company. Sem m
 ## 1. Visão geral
 
 ```
- Navegador (PWA)                 Render                         Externo
+ Navegador (PWA)          Vercel (arquitetura alvo)             Externo
 ┌───────────────────┐    ┌──────────────────────────┐
 │ React + shadcn    │    │ API Fastify (REST)       │
-│ IndexedDB (fila)  │◄──►│  módulos de domínio      │──► Neon PostgreSQL
-│ Service Worker    │    │ Worker (outbox/sync)     │──► API Nuvemshop
+│ IndexedDB (fila)  │◄──►│  módulos de domínio      │──► Supabase PostgreSQL
+│ Service Worker    │    │ Ciclo (outbox/sync)      │──► API Nuvemshop
 └───────────────────┘    │ Webhook receiver         │◄── Webhooks Nuvemshop
                          └──────────────────────────┘
 ```
@@ -108,7 +108,8 @@ Módulo `apps/api/src/modules/nuvemshop/`: `client.ts` (adaptador HTTP, porta `N
 
 ## 7. Infraestrutura
 
-- `render.yaml`: site estático (web), web service (api) e worker. **Verificar limites vigentes dos planos gratuitos**: serviços gratuitos hibernam por inatividade e workers dedicados podem exigir plano pago — alternativa: executar o loop do worker no processo da API (`WORKER_IN_PROCESS=true`), aceitando atrasos após hibernação. Neon free também pode "dormir" (cold start).
+- O [design de infraestrutura](superpowers/specs/2026-11-24-supabase-vercel-design.md) prevê dois projetos na Vercel (PWA e API), PostgreSQL no Supabase e ciclos da Nuvemshop acionados pelo Supabase Cron. A configuração e a validação estão descritas no [roteiro de deploy](DEPLOY_SUPABASE_VERCEL.md).
+- Eventos da Nuvemshop reservados por uma função interrompida voltam a ser elegíveis após cinco minutos. Um token de reserva impede que uma execução antiga finalize um evento já reservado por outra.
 - Migrations: `pnpm db:migrate` (comando de pré-deploy), com lock consultivo para evitar corrida.
 - Config por cliente: variáveis de ambiente + (futuro) `store_settings`; identidade visual por variáveis CSS/`VITE_*`.
 
@@ -159,9 +160,20 @@ Módulo `apps/api/src/modules/nuvemshop/`: `client.ts` (adaptador HTTP, porta `N
 | 41  | `sem_estoque` só é baixado por decisão humana                                                | Evita baixa em dobro quando o estoque local é acertado por outro caminho                               |
 | 42  | Dedupe de webhook só contra evento `pendente`                                                | Reentrega durante o processamento gera nova leitura do pedido                                          |
 
+O acabamento visual das telas é centralizado nos componentes compartilhados e nos tokens CSS do frontend. As transições usam CSS e a preferência de movimento do sistema.
+
 ## 9. Riscos conhecidos
 
 - Duplicidade/ordem de eventos offline (mitigação: `operationId`, `seq`, `dependsOn`).
 - Venda física offline × pedido online simultâneo → estoque negativo temporário (regra: venda prevalece; pendência para o operador).
-- Limites/hibernação dos planos gratuitos (Render, Neon) afetando worker e webhooks.
+- Cold start da API e disponibilidade do Supabase afetando o processamento de webhooks e as filas.
 - Limpeza de storage pelo navegador: mitigada com `navigator.storage.persist()`, mas sem garantia absoluta; operações pendentes devem ser sincronizadas o quanto antes.
+
+## 10. Verificação operacional antes da produção
+
+- Configurar `VITE_API_URL` no build web, `CORS_ORIGINS`, `PUBLIC_API_URL` e `WEB_URL` na API. No projeto da API, configurar a conexão Supavisor em modo transação. Usar uma conexão direta para migrations executadas separadamente. Configurar a chamada do Supabase Cron com segredo compartilhado. Validar OAuth, webhooks e estoque em loja de homologação antes da ativação.
+- O cliente aplica 8 segundos de timeout às chamadas JSON e 60 segundos às exportações. Falhas de transporte, indisponibilidade do gateway e respostas inesperadas do proxy acionam o estado offline. Vendas elegíveis reaproveitam o identificador da operação enviado à API.
+- Monitorar `/health` (HTTP 200 com banco disponível), a idade do item mais antigo pendente na integração e os erros dos ciclos da Nuvemshop. Confirmar que os responsáveis recebem os alertas em homologação. Medir também a latência de inicialização da função da Vercel.
+- Apontar CI e homologação para bancos descartáveis distintos. Rodar a suíte PostgreSQL e o E2E, depois medir p50, p95 e taxa de erros para busca de produto, venda e sincronização com catálogo representativo e carga concorrente. Conferir saldo, pagamentos e quantidade de vendas após reenvios.
+- No PostgreSQL descartável do CI, os papéis `anon` e `authenticated` recebem privilégios por padrão para que o teste confirme sua revogação pelas migrations. O E2E usa pool de uma conexão para exercitar o limite da API serverless.
+- Restaurar um backup do PostgreSQL em um banco isolado. Validar contagens de vendas, pagamentos e movimentações, comparar saldos e testar login e leitura de relatórios. Registrar tempo de recuperação e data do backup testado antes da virada.

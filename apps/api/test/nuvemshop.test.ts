@@ -1,6 +1,6 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { buildApp } from '../src/app.js';
+import { buildApp } from '../src/application.js';
 import { loadEnv } from '../src/config/env.js';
 import { auth, openCash, setup } from './helpers.js';
 import type { TestCtx } from './helpers.js';
@@ -27,7 +27,7 @@ import {
   exchangeAuthorizationCode,
 } from '../src/modules/nuvemshop/client.js';
 import { backoffMs } from '../src/modules/nuvemshop/deps.js';
-import { redactUrl } from '../src/app.js';
+import { redactUrl } from '../src/application.js';
 import { createGrantSigner } from '../src/modules/sync/grant.js';
 
 const STORE = '4242';
@@ -311,6 +311,27 @@ describe('assinatura e ingestão de webhooks', () => {
 });
 
 describe('pedidos online', () => {
+  it('retoma um evento reservado por uma função interrompida sem duplicar a baixa', async () => {
+    const { v, rid, pid } = await linked(10);
+    const o = order([{ variantId: rid, productId: pid, quantity: 1 }], { paymentStatus: 'paid' });
+    fake.orders.set(o.id, o);
+    await webhook('order/paid', o.id);
+    await ctx.pool.query(
+      `update integration_events set status = 'processando', attempts = 1,
+         processing_token = gen_random_uuid(), next_attempt_at = now() + interval '5 minutes'
+         where entity_id = $1`,
+      [o.id],
+    );
+    expect((await processEvents(deps)).processed).toBe(0);
+    await ctx.pool.query(
+      "update integration_events set next_attempt_at = now() - interval '1 minute' where entity_id = $1",
+      [o.id],
+    );
+    expect((await processEvents(deps)).processed).toBe(1);
+    expect((await processEvents(deps)).processed).toBe(0);
+    expect(await stockOf(v)).toBe(9);
+  });
+
   it('pedido não pago não baixa; pago baixa uma vez; eventos duplicados não baixam de novo', async () => {
     const { v, rid, pid } = await linked(10);
     const o = order([{ variantId: rid, productId: pid, quantity: 2 }]);

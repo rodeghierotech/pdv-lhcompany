@@ -2,11 +2,15 @@ import pg from 'pg';
 
 export type Db = pg.Pool | pg.PoolClient;
 
-export function createPool(connectionString: string, onError?: (err: Error) => void): pg.Pool {
+export function createPool(
+  connectionString: string,
+  onError?: (err: Error) => void,
+  { max = 10 }: { max?: number } = {},
+): pg.Pool {
   const pool = new pg.Pool({
     connectionString,
-    max: 10,
-    // Neon encerra conexões ociosas; evita reutilizar conexões mortas.
+    max,
+    // O banco gerenciado pode encerrar conexões ociosas; evita reutilizar conexões mortas.
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 15_000,
   });

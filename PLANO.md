@@ -2,14 +2,14 @@
 
 Legenda: ✅ implementado e verificado · 🟡 parcial · ⬜ não iniciado · 🔌 depende de credenciais/serviço externo
 
-> Atualizado a cada fase com o estado **real**. Última atualização: 2026-11-20 (fases 0–3 e 5–8 concluídas; 4 parcial — falta validar instalação do PWA em dispositivo real; **fase 9: código implementado e testado com simulação, homologação pendente**; fase 10 não iniciada).
+> Atualizado a cada fase com o estado **real**. Última atualização: 2026-12-02. Fases 0–3 e 5–8 concluídas, fase 4 parcial, fase 9 testada com Nuvemshop simulada e fase 10 em andamento com homologação local concluída.
 
 ## Fase 0 — Documentação e fundação ✅
 
 - [x] `AGENTS.md`, `PLANO.md`, `docs/ARQUITETURA.md`, `docs/DESIGN_SYSTEM.md`
 - [x] Monorepo pnpm (`apps/web`, `apps/api`, `packages/shared`)
 - [x] TypeScript strict, ESLint, Prettier, Vitest
-- [x] `.env.example`, `render.yaml` (⚠️ não testado em deploy real — ver "Pendências")
+- [x] `.env.example` e configuração dos projetos Vercel
 
 **Verificado:** `pnpm check` (typecheck + lint + format + testes + build) passa.
 
@@ -148,12 +148,29 @@ Contratos baseados na documentação oficial (nuvemshop.dev, API versão estáve
 - [ ] Lojas com **múltiplas locations**: não suportado (bloqueio por variante **e** por loja; pendência `multiplas_locations`, sem envio automático) — a documentação não diz qual location recebe o ajuste do endpoint de estoque
 - [ ] Preço/catálogo local → Nuvemshop **não** sincronizados (decisão: catálogo e preço = PDV, sem push); estoque ilimitado na loja não recebe ajuste
 - [ ] Reembolso de pedido online e devolução física de item vinculado a pedido: revisão manual
-- [ ] Worker dedicado no Render exige plano pago (ver `render.yaml`); não implantado
+- [x] Rota autenticada para ciclos da Nuvemshop acionados pelo Supabase Cron
+- [x] Retomada de eventos reservados quando a execução da função é interrompida
+- [ ] Configurar e homologar o job de Cron no Supabase
 - [ ] Pendente de homologação: quando a loja baixa estoque de pedido (criação × pagamento) e de qual location; efeito de `restock=false`; unidade de `x-rate-limit-reset`; escopos mínimos; semântica de `order/edited`
 
 ## Fase 10 — Produção ⬜
 
-Testes obrigatórios (lista da especificação §10), observabilidade, deploy Render/Neon, backups.
+Testes obrigatórios (lista da especificação §10), observabilidade, deploy Vercel/Supabase, backups.
+
+- [x] Timeout no cliente HTTP e transição para offline diante de respostas de gateway indisponível.
+- [x] Carregamento sob demanda das rotas autenticadas, com os arquivos do build no precache da PWA.
+- [ ] Configurar variáveis da Nuvemshop no projeto da API na Vercel.
+- [x] Homologação local em PostgreSQL 16 descartável no Docker, conforme execução relatada em 2026-12-02. Migrations `001` a `009` aplicadas e `pnpm check` aprovado com 316 testes e builds. O build web emitiu aviso de tamanho do bundle.
+- [x] Dois cenários de venda offline passaram no Chromium. Após perda da resposta e reenvio, a fila ficou zerada e o banco confirmou uma venda, um pagamento e uma baixa de estoque, com saldo de 5 para 4.
+- [x] RLS e ausência de acesso de `anon` e `authenticated` às tabelas do PDV e à view de vendas confirmados no PostgreSQL local.
+- [x] Recuperação da fila da Nuvemshop validada com API externa simulada, sem duplicar baixa na retomada nem no reenvio após perda de resposta.
+- [x] Migrations `001` a `009` aplicadas no Supabase de teste (`zintrzgsxekojkbnwrgg`) e confirmadas em `public.schema_migrations`. A consulta PostgreSQL confirmou RLS em todas as tabelas do PDV e ausência de privilégio `SELECT` para `anon` e `authenticated` nas 33 relações verificadas, incluindo `sale_summary`.
+- [x] Data API habilitada no Supabase de teste. As 33 consultas HTTP com chave publicável, sem token de usuário e com `limit=0`, retornaram HTTP 401 e código PostgreSQL `42501`, incluindo a view `sale_summary`.
+- A homologação dispensa Supabase Auth. A restrição de `authenticated` foi verificada no PostgreSQL e o teste HTTP foi executado como `anon`.
+- [ ] Validar o ciclo agendado com uma loja real de teste da Nuvemshop.
+- [ ] Medir p95 de venda, busca e sincronização em homologação.
+- [x] CI configurado para verificar as permissões da Data API no PostgreSQL descartável e executar o E2E com uma conexão por processo.
+- [ ] Validar monitoramento de disponibilidade e atraso nas filas, restaurar backup em banco isolado e registrar o resultado.
 
 ---
 
@@ -166,10 +183,14 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Re
 
 ---
 
+## Refinamento visual transversal
+
+- Aplicados ajustes de hierarquia tipográfica, foco, contraste de avisos, alvos de toque e feedback visual nos componentes compartilhados e no PDV.
+
 ## Pendências e dependências externas
 
-- 🔌 **Neon**: nenhum teste contra o Neon real (usado PostgreSQL 16 local). Falta informar `DATABASE_URL`.
-- 🔌 **Render**: `render.yaml` escrito mas **nunca implantado**; free tier hiberna e não tem pre-deploy (migrations rodam no start).
+- 🔌 **Supabase**: validar Supavisor, conexão de migrations e proteção das tabelas contra acesso pela Data API.
+- 🔌 **Vercel**: a arquitetura prevê dois projetos, em `apps/web` e `apps/api`. As configurações e a entrada serverless estão implementadas. A homologação do deploy está pendente. Consulte o [design de infraestrutura](docs/superpowers/specs/2026-11-24-supabase-vercel-design.md).
 - 🔌 **Nuvemshop**: módulo implementado e testado só com simulação (Fase 9); exige app (`NUVEMSHOP_APP_ID/CLIENT_SECRET`), `PUBLIC_API_URL` HTTPS acessível pela Nuvemshop, loja de homologação e **autorização explícita** antes de qualquer alteração na loja de produção.
 - E2E: `pnpm e2e` exige banco migrado (`DATABASE_URL`, `JWT_SECRET`) e admin (`E2E_ADMIN_EMAIL/E2E_ADMIN_PASSWORD`); usa Chromium do Playwright.
 - Primeiro admin: `ADMIN_NAME/ADMIN_EMAIL/ADMIN_PASSWORD` + `pnpm --filter @pdv/api create-admin`.

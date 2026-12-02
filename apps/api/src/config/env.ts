@@ -10,6 +10,8 @@ const envSchema = z.object({
   LOG_LEVEL: z.string().default('info'),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL é obrigatória'),
   DATABASE_URL_MIGRATIONS: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(50).optional(),
+  CRON_SECRET: z.preprocess(emptyToUndefined, z.string().min(32).optional()),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET precisa ter ao menos 32 caracteres'),
   ACCESS_TOKEN_TTL: z.string().default('8h'),
   /** Limite de tentativas de login por minuto e IP (a suíte E2E eleva para não se auto-bloquear). */
@@ -35,7 +37,7 @@ const envSchema = z.object({
   RECONCILE_INTERVAL_MIN: z.coerce.number().int().min(1).default(30),
 });
 
-export type Env = z.infer<typeof envSchema> & { corsOrigins: string[] };
+export type Env = z.infer<typeof envSchema> & { corsOrigins: string[]; DATABASE_POOL_MAX: number };
 
 /** Carrega o .env (somente fora de produção) sem sobrescrever variáveis já definidas. */
 function loadDotenv(): void {
@@ -58,6 +60,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   return {
     ...parsed.data,
+    DATABASE_POOL_MAX: parsed.data.DATABASE_POOL_MAX ?? (source.VERCEL === '1' ? 1 : 10),
     corsOrigins: parsed.data.CORS_ORIGINS.split(',')
       .map((o) => o.trim())
       .filter(Boolean),

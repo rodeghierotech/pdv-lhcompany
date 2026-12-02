@@ -20,6 +20,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --shadow-surface: 0 1px 2px rgb(0 0 0 / 0.05), 0 2px 6px rgb(0 0 0 / 0.025);
+  --shadow-dialog: 0 4px 12px rgb(0 0 0 / 0.12), 0 20px 48px rgb(0 0 0 / 0.18);
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
@@ -42,7 +44,7 @@
   --destructive: oklch(0.55 0.22 27);
   --destructive-foreground: oklch(0.985 0 0);
   --success: oklch(0.52 0.14 150);
-  --warning: oklch(0.6 0.15 70);
+  --warning: oklch(0.46 0.095 65);
   --border: oklch(0.91 0.004 286);
   --input: oklch(0.88 0.004 286);
   --ring: oklch(0.55 0.02 286);
@@ -54,6 +56,8 @@
   }
   html {
     -webkit-text-size-adjust: 100%;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
   body {
     background: var(--background);
@@ -65,10 +69,39 @@
       'Segoe UI',
       Roboto,
       sans-serif;
-    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
   }
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
+  }
+}
+
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    .dialog-overlay,
+    .dialog-panel {
+      transition: opacity 140ms ease-out;
+    }
+    .dialog-panel {
+      transition-property: opacity, transform;
+    }
+
+    @starting-style {
+      .dialog-overlay,
+      .dialog-panel {
+        opacity: 0;
+      }
+      .dialog-panel {
+        transform: translateY(4px);
+      }
+    }
   }
 }

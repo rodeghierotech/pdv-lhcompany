@@ -20,7 +20,7 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-const pool = createPool(env.DATABASE_URL);
+const pool = createPool(env.DATABASE_URL, undefined, { max: 1 });
 try {
   const user = await createUser(pool, parsed.data, null);
   console.log(`Administrador criado: ${user.email}`);
