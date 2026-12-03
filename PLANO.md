@@ -23,6 +23,7 @@ Legenda: ✅ implementado e verificado · 🟡 parcial · ⬜ não iniciado · �
 ## Fase 2 — Backend, autenticação e autorização ✅ (escopo da vertical)
 
 - [x] Login, JWT HS256 (8 h), papéis `admin`/`gerente`/`vendedor`, permissões em `packages/shared`
+- [x] Navegação mobile com barra inferior para os atalhos operacionais e menu Mais para as demais rotas autorizadas. Alteração disponível no ambiente de desenvolvimento.
 - [x] Usuário recarregado do banco a cada requisição (desativação vale imediatamente)
 - [x] Hash scrypt, resposta uniforme p/ credencial inválida, rate limit no login
 - [x] Erros centralizados, logs estruturados (pino) com redação de `Authorization`
