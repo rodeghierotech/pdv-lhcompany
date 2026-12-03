@@ -52,6 +52,12 @@ interface PayRow {
 
 /** Chave única da tentativa de venda; é também o operationId caso a venda vá para a fila offline. */
 const newOperationKey = () => `op:${crypto.randomUUID()}`;
+const saleSteps = [
+  { id: 'cart', label: 'Carrinho' },
+  { id: 'customer', label: 'Cliente' },
+  { id: 'payment', label: 'Pagamento' },
+] as const;
+type SaleStep = (typeof saleSteps)[number]['id'];
 
 /** Busca no servidor; sem conexão, cai para o catálogo local. */
 async function searchVariants(q: string): Promise<SellableVariantDTO[]> {
@@ -125,6 +131,14 @@ export function PosPage() {
   const [dueDate, setDueDate] = useState('');
   const queryClient = useQueryClient();
   const searchRef = useRef<HTMLInputElement>(null);
+  const stepRef = useRef<HTMLElement>(null);
+  const [step, setStep] = useState<SaleStep>('cart');
+  const stepIndex = saleSteps.findIndex(({ id }) => id === step);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    if (step !== 'cart') stepRef.current?.focus({ preventScroll: true });
+  }, [step]);
 
   const [search, setSearch] = useState('');
   const [lines, dispatch] = useReducer(cartReducer, [] as CartLine[]);
@@ -324,6 +338,7 @@ export function PosPage() {
       setCustomer(null);
       setDiscountAll('');
       setDueDate('');
+      setStep('cart');
       idempotencyKey.current = newOperationKey();
       for (const key of [
         'sales',
@@ -336,7 +351,6 @@ export function PosPage() {
       ]) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }
-      searchRef.current?.focus();
     },
     onError: (err) => {
       if (err instanceof ApiError && err.code === 'PRICE_CHANGED' && Array.isArray(err.details)) {
@@ -356,18 +370,27 @@ export function PosPage() {
 
   const canFinalize = blocker === null && !sale.isPending;
 
-  // Atalhos: F2 foca a busca, F9 finaliza.
-  const finalizeRef = useRef<() => void>(() => undefined);
-  finalizeRef.current = () => canFinalize && sale.mutate();
+  // F2 reabre a busca. F9 finaliza somente na etapa de pagamento.
+  const shortcutRef = useRef<(key: string) => void>(() => undefined);
+  shortcutRef.current = (key) => {
+    if (sale.isPending) return;
+    if (key === 'F2') {
+      setStep('cart');
+      searchRef.current?.focus();
+    }
+    if (key === 'F9' && step === 'payment' && canFinalize) sale.mutate();
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'F2') {
-        e.preventDefault();
-        searchRef.current?.focus();
-      } else if (e.key === 'F9') {
-        e.preventDefault();
-        finalizeRef.current();
-      }
+      if (e.key !== 'F2' && e.key !== 'F9') return;
+      if (
+        e.defaultPrevented ||
+        e.repeat ||
+        document.querySelector('[role="dialog"][data-state="open"]')
+      )
+        return;
+      e.preventDefault();
+      shortcutRef.current(e.key);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -376,484 +399,573 @@ export function PosPage() {
   const setSingleRow = (method: PaymentMethod) => setRows([newRow(method, totals.totalCents)]);
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_26rem]">
-      {/* ---------------- Coluna esquerda: busca + carrinho ---------------- */}
-      <div className="space-y-4">
-        {!cashOpen && (
-          <div
-            role="alert"
-            className="flex items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm"
-          >
-            <span>Caixa fechado: abra o caixa para registrar vendas.</span>
-            <Button size="sm" asChild>
-              <Link to="/caixa">Abrir caixa</Link>
+    <div className="mx-auto max-w-3xl space-y-4">
+      {!cashOpen && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm"
+        >
+          <span>Caixa fechado: abra o caixa para registrar vendas.</span>
+          <Button size="sm" asChild>
+            <Link to="/caixa">Abrir caixa</Link>
+          </Button>
+        </div>
+      )}
+      {lastOffline && (
+        <div
+          role="status"
+          data-testid="offline-sale-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4"
+        >
+          <div>
+            <p className="flex items-center gap-2 font-semibold">
+              Venda salva neste aparelho <SyncBadge state={lastOffline.op.state} />
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Total {formatBRL(lastOffline.op.summary.totalCents)}
+              {lastOffline.changeCents > 0 && ` · troco ${formatBRL(lastOffline.changeCents)}`}
+              {lastOffline.op.state === 'confirmada'
+                ? ` · confirmada pelo servidor (venda #${lastOffline.op.saleNumber})`
+                : ' · ainda NÃO confirmada pelo servidor; será enviada ao reconectar'}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/sincronizacao">Ver sincronização</Link>
+            </Button>
+            <Button size="sm" onClick={() => setLastOffline(null)}>
+              Nova venda
             </Button>
           </div>
-        )}
-        {lastOffline && (
-          <div
-            role="status"
-            data-testid="offline-sale-banner"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4"
-          >
+        </div>
+      )}
+      {lastSale && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/40 bg-success/10 p-4"
+        >
+          <div className="flex items-center gap-3">
+            <CheckCircle2 className="size-6 text-success" />
             <div>
-              <p className="flex items-center gap-2 font-semibold">
-                Venda salva neste aparelho <SyncBadge state={lastOffline.op.state} />
-              </p>
+              <p className="font-semibold">Venda #{lastSale.sale.number} concluída</p>
               <p className="text-sm text-muted-foreground">
-                Total {formatBRL(lastOffline.op.summary.totalCents)}
-                {lastOffline.changeCents > 0 && ` · troco ${formatBRL(lastOffline.changeCents)}`}
-                {lastOffline.op.state === 'confirmada'
-                  ? ` · confirmada pelo servidor (venda #${lastOffline.op.saleNumber})`
-                  : ' · ainda NÃO confirmada pelo servidor; será enviada ao reconectar'}
+                Total {formatBRL(lastSale.sale.totalCents)} · {lastSale.sale.paymentStatus}
+                {lastSale.sale.balanceCents > 0 &&
+                  ` · a receber ${formatBRL(lastSale.sale.balanceCents)}`}
+                {lastSale.changeCents > 0 && ` · troco ${formatBRL(lastSale.changeCents)}`}
               </p>
             </div>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" asChild>
-                <Link to="/sincronizacao">Ver sincronização</Link>
-              </Button>
-              <Button size="sm" onClick={() => setLastOffline(null)}>
-                Nova venda
-              </Button>
-            </div>
           </div>
-        )}
-        {lastSale && (
-          <div
-            role="status"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/40 bg-success/10 p-4"
-          >
-            <div className="flex items-center gap-3">
-              <CheckCircle2 className="size-6 text-success" />
-              <div>
-                <p className="font-semibold">Venda #{lastSale.sale.number} concluída</p>
-                <p className="text-sm text-muted-foreground">
-                  Total {formatBRL(lastSale.sale.totalCents)} · {lastSale.sale.paymentStatus}
-                  {lastSale.sale.balanceCents > 0 &&
-                    ` · a receber ${formatBRL(lastSale.sale.balanceCents)}`}
-                  {lastSale.changeCents > 0 && ` · troco ${formatBRL(lastSale.changeCents)}`}
-                </p>
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" asChild>
-                <Link to={`/vendas/${lastSale.sale.id}`}>Ver venda</Link>
-              </Button>
-              <Button size="sm" onClick={() => setLastSale(null)}>
-                Nova venda
-              </Button>
-            </div>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" asChild>
+              <Link to={`/vendas/${lastSale.sale.id}`}>Ver venda</Link>
+            </Button>
+            <Button size="sm" onClick={() => setLastSale(null)}>
+              Nova venda
+            </Button>
           </div>
-        )}
+        </div>
+      )}
 
-        <div>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
-            <Input
-              ref={searchRef}
-              aria-label="Buscar produto"
-              placeholder="Nome, SKU ou código de barras (Enter adiciona) — F2"
-              className="h-11 pl-9 text-base"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && void onSearchEnter()}
-              autoFocus
-            />
+      <nav aria-label="Etapas da venda">
+        <ol className="grid grid-cols-3 gap-1 rounded-xl border bg-card p-1 sm:gap-2">
+          {saleSteps.map(({ id, label }, index) => (
+            <li key={id}>
+              <button
+                type="button"
+                aria-current={id === step ? 'step' : undefined}
+                disabled={index > stepIndex || sale.isPending}
+                onClick={() => setStep(id)}
+                className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg px-1 text-xs font-medium text-muted-foreground enabled:hover:bg-accent aria-[current=step]:bg-primary aria-[current=step]:text-primary-foreground sm:gap-2 sm:text-sm"
+              >
+                <span aria-hidden="true" className="tabular-nums">
+                  {index + 1}
+                </span>
+                {label}
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+
+      {step === 'cart' && (
+        <section className="space-y-4" aria-label="Carrinho">
+          <div>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
+              <Input
+                ref={searchRef}
+                aria-label="Buscar produto"
+                placeholder="Nome, SKU ou código de barras (Enter adiciona) — F2"
+                className="h-11 pl-9 text-base"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && void onSearchEnter()}
+                autoFocus
+              />
+            </div>
+            {q && results.data && (
+              <Card className="mt-2 max-h-72 overflow-y-auto">
+                {results.data.items.length === 0 ? (
+                  <p className="p-4 text-sm text-muted-foreground">Nenhum produto encontrado.</p>
+                ) : (
+                  <ul className="divide-y">
+                    {results.data.items.map((v) => (
+                      <li key={v.variantId}>
+                        <button
+                          type="button"
+                          disabled={v.stock <= 0}
+                          className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left enabled:hover:bg-accent focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                          onClick={() => {
+                            addVariant(v);
+                            searchRef.current?.focus();
+                          }}
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium">
+                              {v.productName}
+                            </span>
+                            <span className="block text-xs text-muted-foreground">
+                              {v.sku}
+                              {variantLabel(v) && ` · ${variantLabel(v)}`}
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-right">
+                            <span className="block text-sm font-semibold tabular-nums">
+                              {formatBRL(v.priceCents)}
+                            </span>
+                            <span className="block text-xs text-muted-foreground tabular-nums">
+                              {v.stock > 0 ? `${v.stock} em estoque` : 'Sem estoque'}
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            )}
           </div>
-          {q && results.data && (
-            <Card className="mt-2 max-h-72 overflow-y-auto">
-              {results.data.items.length === 0 ? (
-                <p className="p-4 text-sm text-muted-foreground">Nenhum produto encontrado.</p>
+
+          <Card>
+            <CardHeader className="flex-row items-center justify-between">
+              <CardTitle>Carrinho</CardTitle>
+              {lines.length > 0 && (
+                <Button variant="ghost" size="sm" onClick={() => dispatch({ type: 'clear' })}>
+                  Limpar
+                </Button>
+              )}
+            </CardHeader>
+            <CardContent>
+              {lines.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">
+                  Busque ou leia o código de barras para começar a venda.
+                </p>
               ) : (
                 <ul className="divide-y">
-                  {results.data.items.map((v) => (
-                    <li key={v.variantId}>
-                      <button
-                        type="button"
-                        disabled={v.stock <= 0}
-                        className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left enabled:hover:bg-accent focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                        onClick={() => {
-                          addVariant(v);
-                          searchRef.current?.focus();
-                        }}
-                      >
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-medium">
-                            {v.productName}
-                          </span>
-                          <span className="block text-xs text-muted-foreground">
-                            {v.sku}
-                            {variantLabel(v) && ` · ${variantLabel(v)}`}
-                          </span>
-                        </span>
-                        <span className="shrink-0 text-right">
-                          <span className="block text-sm font-semibold tabular-nums">
-                            {formatBRL(v.priceCents)}
-                          </span>
-                          <span className="block text-xs text-muted-foreground tabular-nums">
-                            {v.stock > 0 ? `${v.stock} em estoque` : 'Sem estoque'}
-                          </span>
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-          )}
-        </div>
-
-        <Card>
-          <CardHeader className="flex-row items-center justify-between">
-            <CardTitle>Carrinho</CardTitle>
-            {lines.length > 0 && (
-              <Button variant="ghost" size="sm" onClick={() => dispatch({ type: 'clear' })}>
-                Limpar
-              </Button>
-            )}
-          </CardHeader>
-          <CardContent>
-            {lines.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                Busque ou leia o código de barras para começar a venda.
-              </p>
-            ) : (
-              <ul className="divide-y">
-                {lines.map((l) => (
-                  <li
-                    key={l.variantId}
-                    className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
-                  >
-                    <div className="min-w-0 flex-1 basis-48">
-                      <p className="truncate text-sm font-medium">{l.productName}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {l.sku}
-                        {variantLabel(l) && ` · ${variantLabel(l)}`} · {formatBRL(l.unitPriceCents)}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        static
-                        aria-label={`Diminuir ${l.sku}`}
-                        disabled={l.quantity <= 1}
-                        onClick={() =>
-                          dispatch({
-                            type: 'setQuantity',
-                            variantId: l.variantId,
-                            quantity: l.quantity - 1,
-                          })
-                        }
-                      >
-                        <Minus />
-                      </Button>
-                      <Input
-                        aria-label={`Quantidade ${l.sku}`}
-                        inputMode="numeric"
-                        className="w-14 text-center tabular-nums"
-                        value={l.quantity}
-                        onChange={(e) =>
-                          dispatch({
-                            type: 'setQuantity',
-                            variantId: l.variantId,
-                            quantity: Number(e.target.value),
-                          })
-                        }
-                      />
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        static
-                        aria-label={`Aumentar ${l.sku}`}
-                        disabled={l.quantity >= l.stock}
-                        onClick={() =>
-                          dispatch({
-                            type: 'setQuantity',
-                            variantId: l.variantId,
-                            quantity: l.quantity + 1,
-                          })
-                        }
-                      >
-                        <Plus />
-                      </Button>
-                    </div>
-                    {maxDiscountBp > 0 && (
-                      <DiscountInput
-                        label={`Desconto ${l.sku} (R$)`}
-                        cents={l.discountCents}
-                        onCommit={(cents) =>
-                          dispatch({
-                            type: 'setDiscount',
-                            variantId: l.variantId,
-                            discountCents: cents,
-                          })
-                        }
-                      />
-                    )}
-                    <p className="w-24 text-right text-sm font-semibold tabular-nums">
-                      {formatBRL(l.quantity * l.unitPriceCents - l.discountCents)}
-                    </p>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-9"
-                      aria-label={`Remover ${l.sku}`}
-                      onClick={() => dispatch({ type: 'remove', variantId: l.variantId })}
+                  {lines.map((l) => (
+                    <li
+                      key={l.variantId}
+                      className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
                     >
-                      <Trash2 />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* ---------------- Coluna direita: cliente, totais, pagamento ---------------- */}
-      <div className="space-y-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>Cliente</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {online ? (
-              <CustomerPicker value={customer} onChange={setCustomer} required={needsCustomer} />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Indisponível sem conexão. Vendas offline são pagas integralmente e sem cliente.
-              </p>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Pagamento</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <dl className="space-y-1 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-muted-foreground">Subtotal</dt>
-                <dd className="tabular-nums">{formatBRL(totals.subtotalCents)}</dd>
-              </div>
-              {totals.discountCents > 0 && (
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">
-                    Desconto ({(discountBp / 100).toFixed(1).replace('.', ',')}%)
-                  </dt>
-                  <dd className="tabular-nums text-destructive">
-                    − {formatBRL(totals.discountCents)}
-                  </dd>
-                </div>
-              )}
-              <div className="flex justify-between border-t pt-2 text-lg font-semibold">
-                <dt>Total</dt>
-                <dd className="tabular-nums" data-testid="total">
-                  {formatBRL(totals.totalCents)}
-                </dd>
-              </div>
-            </dl>
-
-            {maxDiscountBp > 0 && lines.length > 0 && (
-              <div className="flex items-end gap-2">
-                <div className="flex-1">
-                  <label htmlFor="discount-all" className="text-xs text-muted-foreground">
-                    Desconto em todos os itens (%) — máx. {maxDiscountBp / 100}%
-                  </label>
-                  <Input
-                    id="discount-all"
-                    inputMode="decimal"
-                    placeholder="0"
-                    className="h-9"
-                    value={discountAll}
-                    onChange={(e) => setDiscountAll(e.target.value)}
-                  />
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    const pct = Number(discountAll.replace(',', '.'));
-                    if (Number.isFinite(pct) && pct >= 0 && pct <= 100) {
-                      dispatch({ type: 'setDiscountAll', basisPoints: Math.round(pct * 100) });
-                    }
-                  }}
-                >
-                  Aplicar
-                </Button>
-              </div>
-            )}
-            {discountError && (
-              <p role="alert" className="text-sm text-destructive">
-                {discountError}
-              </p>
-            )}
-
-            <div className="space-y-2">
-              <p className="text-xs font-medium text-muted-foreground">Receber o total em:</p>
-              <div className="grid grid-cols-2 gap-2">
-                {PAYMENT_METHODS.map((m) => (
-                  <Button
-                    key={m}
-                    variant="outline"
-                    size="sm"
-                    disabled={totals.totalCents === 0}
-                    onClick={() => setSingleRow(m)}
-                  >
-                    {PAYMENT_METHOD_LABEL[m]}
-                  </Button>
-                ))}
-              </div>
-            </div>
-
-            {rows.length > 0 && (
-              <ul className="space-y-2">
-                {rows.map((r, i) => (
-                  <li key={r.id} className="space-y-1.5 rounded-md border p-2">
-                    <div className="flex items-center gap-2">
-                      <Select
-                        aria-label={`Forma de pagamento ${i + 1}`}
-                        className="h-9 flex-1"
-                        value={r.method}
-                        onChange={(e) =>
-                          setRows(
-                            rows.map((x) =>
-                              x.id === r.id ? { ...x, method: e.target.value as PaymentMethod } : x,
-                            ),
-                          )
-                        }
-                      >
-                        {PAYMENT_METHODS.map((m) => (
-                          <option key={m} value={m}>
-                            {PAYMENT_METHOD_LABEL[m]}
-                          </option>
-                        ))}
-                      </Select>
-                      <Input
-                        aria-label={`Valor ${i + 1}`}
-                        inputMode="decimal"
-                        placeholder="0,00"
-                        className="h-9 w-28 text-right"
-                        value={r.amount}
-                        onChange={(e) =>
-                          setRows(
-                            rows.map((x) => (x.id === r.id ? { ...x, amount: e.target.value } : x)),
-                          )
-                        }
-                      />
+                      <div className="min-w-0 flex-1 basis-48">
+                        <p className="truncate text-sm font-medium">{l.productName}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {l.sku}
+                          {variantLabel(l) && ` · ${variantLabel(l)}`} ·{' '}
+                          {formatBRL(l.unitPriceCents)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          static
+                          aria-label={`Diminuir ${l.sku}`}
+                          disabled={l.quantity <= 1}
+                          onClick={() =>
+                            dispatch({
+                              type: 'setQuantity',
+                              variantId: l.variantId,
+                              quantity: l.quantity - 1,
+                            })
+                          }
+                        >
+                          <Minus />
+                        </Button>
+                        <Input
+                          aria-label={`Quantidade ${l.sku}`}
+                          inputMode="numeric"
+                          className="w-14 text-center tabular-nums"
+                          value={l.quantity}
+                          onChange={(e) =>
+                            dispatch({
+                              type: 'setQuantity',
+                              variantId: l.variantId,
+                              quantity: Number(e.target.value),
+                            })
+                          }
+                        />
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          static
+                          aria-label={`Aumentar ${l.sku}`}
+                          disabled={l.quantity >= l.stock}
+                          onClick={() =>
+                            dispatch({
+                              type: 'setQuantity',
+                              variantId: l.variantId,
+                              quantity: l.quantity + 1,
+                            })
+                          }
+                        >
+                          <Plus />
+                        </Button>
+                      </div>
+                      {maxDiscountBp > 0 && (
+                        <DiscountInput
+                          label={`Desconto ${l.sku} (R$)`}
+                          cents={l.discountCents}
+                          onCommit={(cents) =>
+                            dispatch({
+                              type: 'setDiscount',
+                              variantId: l.variantId,
+                              discountCents: cents,
+                            })
+                          }
+                        />
+                      )}
+                      <p className="w-24 text-right text-sm font-semibold tabular-nums">
+                        {formatBRL(l.quantity * l.unitPriceCents - l.discountCents)}
+                      </p>
                       <Button
                         variant="ghost"
                         size="icon"
                         className="size-9"
-                        aria-label={`Remover pagamento ${i + 1}`}
-                        onClick={() => setRows(rows.filter((x) => x.id !== r.id))}
+                        aria-label={`Remover ${l.sku}`}
+                        onClick={() => dispatch({ type: 'remove', variantId: l.variantId })}
                       >
                         <Trash2 />
                       </Button>
-                    </div>
-                    {r.method === 'dinheiro' && (
-                      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                        <label htmlFor={`tendered-${r.id}`}>Recebido do cliente</label>
-                        <Input
-                          id={`tendered-${r.id}`}
-                          inputMode="decimal"
-                          placeholder="0,00"
-                          className="h-8 w-28 text-right"
-                          value={r.tendered}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
+            <div>
+              <p className="text-xs text-muted-foreground">Total do carrinho</p>
+              <p className="text-lg font-semibold tabular-nums">{formatBRL(totals.totalCents)}</p>
+            </div>
+            <Button disabled={lines.length === 0} onClick={() => setStep('customer')}>
+              Continuar para cliente
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {step === 'customer' && (
+        <section
+          ref={stepRef}
+          tabIndex={-1}
+          aria-label="Cliente"
+          className="space-y-4 focus:outline-none"
+        >
+          <Card>
+            <CardHeader>
+              <CardTitle>Cliente</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {online ? (
+                <>
+                  <p className="mb-3 text-sm text-muted-foreground">
+                    Informe o cliente para vender a prazo ou com pagamento parcial.
+                  </p>
+                  <CustomerPicker
+                    value={customer}
+                    onChange={setCustomer}
+                    required={rows.length > 0 && needsCustomer}
+                  />
+                </>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">
+                    Indisponível sem conexão. Vendas offline são pagas integralmente e sem cliente.
+                  </p>
+                  {customer && (
+                    <Button variant="outline" onClick={() => setCustomer(null)}>
+                      Remover cliente
+                    </Button>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+          <div className="flex flex-wrap justify-between gap-2">
+            <Button variant="outline" onClick={() => setStep('cart')}>
+              Voltar ao carrinho
+            </Button>
+            <Button onClick={() => setStep('payment')}>
+              {customer ? 'Ir para pagamento' : 'Continuar sem cliente'}
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {step === 'payment' && (
+        <section
+          ref={stepRef}
+          tabIndex={-1}
+          aria-label="Pagamento"
+          className="space-y-4 focus:outline-none"
+        >
+          <Card>
+            <CardHeader>
+              <CardTitle>Pagamento</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+                <span className="text-sm">{customer?.name ?? 'Venda sem cliente'}</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={sale.isPending}
+                  onClick={() => setStep('customer')}
+                >
+                  {customer ? 'Editar cliente' : 'Adicionar cliente'}
+                </Button>
+              </div>
+              <dl className="space-y-1 text-sm">
+                <div className="flex justify-between">
+                  <dt className="text-muted-foreground">Subtotal</dt>
+                  <dd className="tabular-nums">{formatBRL(totals.subtotalCents)}</dd>
+                </div>
+                {totals.discountCents > 0 && (
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">
+                      Desconto ({(discountBp / 100).toFixed(1).replace('.', ',')}%)
+                    </dt>
+                    <dd className="tabular-nums text-destructive">
+                      − {formatBRL(totals.discountCents)}
+                    </dd>
+                  </div>
+                )}
+                <div className="flex justify-between border-t pt-2 text-lg font-semibold">
+                  <dt>Total</dt>
+                  <dd className="tabular-nums" data-testid="total">
+                    {formatBRL(totals.totalCents)}
+                  </dd>
+                </div>
+              </dl>
+
+              {maxDiscountBp > 0 && lines.length > 0 && (
+                <div className="flex items-end gap-2">
+                  <div className="flex-1">
+                    <label htmlFor="discount-all" className="text-xs text-muted-foreground">
+                      Desconto em todos os itens (%) — máx. {maxDiscountBp / 100}%
+                    </label>
+                    <Input
+                      id="discount-all"
+                      inputMode="decimal"
+                      placeholder="0"
+                      className="h-9"
+                      value={discountAll}
+                      onChange={(e) => setDiscountAll(e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const pct = Number(discountAll.replace(',', '.'));
+                      if (Number.isFinite(pct) && pct >= 0 && pct <= 100) {
+                        dispatch({ type: 'setDiscountAll', basisPoints: Math.round(pct * 100) });
+                      }
+                    }}
+                  >
+                    Aplicar
+                  </Button>
+                </div>
+              )}
+              {discountError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {discountError}
+                </p>
+              )}
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-muted-foreground">Receber o total em:</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {PAYMENT_METHODS.map((m) => (
+                    <Button
+                      key={m}
+                      variant="outline"
+                      size="sm"
+                      disabled={totals.totalCents === 0}
+                      onClick={() => setSingleRow(m)}
+                    >
+                      {PAYMENT_METHOD_LABEL[m]}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              {rows.length > 0 && (
+                <ul className="space-y-2">
+                  {rows.map((r, i) => (
+                    <li key={r.id} className="space-y-1.5 rounded-md border p-2">
+                      <div className="flex items-center gap-2">
+                        <Select
+                          aria-label={`Forma de pagamento ${i + 1}`}
+                          className="h-9 flex-1"
+                          value={r.method}
                           onChange={(e) =>
                             setRows(
                               rows.map((x) =>
-                                x.id === r.id ? { ...x, tendered: e.target.value } : x,
+                                x.id === r.id
+                                  ? { ...x, method: e.target.value as PaymentMethod }
+                                  : x,
+                              ),
+                            )
+                          }
+                        >
+                          {PAYMENT_METHODS.map((m) => (
+                            <option key={m} value={m}>
+                              {PAYMENT_METHOD_LABEL[m]}
+                            </option>
+                          ))}
+                        </Select>
+                        <Input
+                          aria-label={`Valor ${i + 1}`}
+                          inputMode="decimal"
+                          placeholder="0,00"
+                          className="h-9 w-28 text-right"
+                          value={r.amount}
+                          onChange={(e) =>
+                            setRows(
+                              rows.map((x) =>
+                                x.id === r.id ? { ...x, amount: e.target.value } : x,
                               ),
                             )
                           }
                         />
-                        {(() => {
-                          const t = r.tendered.trim() ? parseBRLToCents(r.tendered) : null;
-                          const a = parsedRows[i]?.cents ?? null;
-                          return t !== null && a !== null && t > a ? (
-                            <span className="font-semibold text-foreground">
-                              Troco {formatBRL(t - a)}
-                            </span>
-                          ) : null;
-                        })()}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-9"
+                          aria-label={`Remover pagamento ${i + 1}`}
+                          onClick={() => setRows(rows.filter((x) => x.id !== r.id))}
+                        >
+                          <Trash2 />
+                        </Button>
                       </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={lines.length === 0}
-              onClick={() => setRows([...rows, newRow('pix', Math.max(remainingCents, 0))])}
-            >
-              <Plus /> Adicionar forma de pagamento
-            </Button>
-
-            <div className="flex items-center justify-between rounded-md bg-muted px-3 py-2 text-sm">
-              <span>
-                Pago <strong className="tabular-nums">{formatBRL(paidCents)}</strong>
-              </span>
-              <span
-                className={
-                  remainingCents > 0
-                    ? 'text-warning'
-                    : overpaid
-                      ? 'text-destructive'
-                      : 'text-success'
-                }
-              >
-                {overpaid
-                  ? `Excede ${formatBRL(-remainingCents)}`
-                  : remainingCents > 0
-                    ? `Resta ${formatBRL(remainingCents)}`
-                    : 'Quitado'}
-              </span>
-              {lines.length > 0 && (
-                <Badge variant={paymentLabel === 'Pago' ? 'success' : 'warning'}>
-                  {paymentLabel}
-                </Badge>
+                      {r.method === 'dinheiro' && (
+                        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                          <label htmlFor={`tendered-${r.id}`}>Recebido do cliente</label>
+                          <Input
+                            id={`tendered-${r.id}`}
+                            inputMode="decimal"
+                            placeholder="0,00"
+                            className="h-8 w-28 text-right"
+                            value={r.tendered}
+                            onChange={(e) =>
+                              setRows(
+                                rows.map((x) =>
+                                  x.id === r.id ? { ...x, tendered: e.target.value } : x,
+                                ),
+                              )
+                            }
+                          />
+                          {(() => {
+                            const t = r.tendered.trim() ? parseBRLToCents(r.tendered) : null;
+                            const a = parsedRows[i]?.cents ?? null;
+                            return t !== null && a !== null && t > a ? (
+                              <span className="font-semibold text-foreground">
+                                Troco {formatBRL(t - a)}
+                              </span>
+                            ) : null;
+                          })()}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
               )}
-            </div>
-            {needsCustomer && (
-              <div className="flex items-center justify-between gap-2 text-sm">
-                <label htmlFor="due-date" className="text-muted-foreground">
-                  Vencimento (opcional)
-                </label>
-                <Input
-                  id="due-date"
-                  type="date"
-                  className="h-9 w-40"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                />
-              </div>
-            )}
-            {needsCustomer && (
-              <p className="text-xs text-muted-foreground">
-                O saldo de {formatBRL(remainingCents)} será lançado como débito do cliente (sem
-                juros).
-              </p>
-            )}
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={lines.length === 0}
+                onClick={() => setRows([...rows, newRow('pix', Math.max(remainingCents, 0))])}
+              >
+                <Plus /> Adicionar forma de pagamento
+              </Button>
 
-            <ErrorNotice error={sale.error} />
-            <Button
-              className="h-12 w-full text-base"
-              disabled={!canFinalize}
-              onClick={() => sale.mutate()}
-            >
-              {sale.isPending ? 'Registrando…' : 'Finalizar venda (F9)'}
-            </Button>
-            {blocker && lines.length > 0 && (
-              <p className="text-center text-xs text-muted-foreground">{blocker}</p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+              <div className="flex items-center justify-between rounded-md bg-muted px-3 py-2 text-sm">
+                <span>
+                  Pago <strong className="tabular-nums">{formatBRL(paidCents)}</strong>
+                </span>
+                <span
+                  className={
+                    remainingCents > 0
+                      ? 'text-warning'
+                      : overpaid
+                        ? 'text-destructive'
+                        : 'text-success'
+                  }
+                >
+                  {overpaid
+                    ? `Excede ${formatBRL(-remainingCents)}`
+                    : remainingCents > 0
+                      ? `Resta ${formatBRL(remainingCents)}`
+                      : 'Quitado'}
+                </span>
+                {lines.length > 0 && (
+                  <Badge variant={paymentLabel === 'Pago' ? 'success' : 'warning'}>
+                    {paymentLabel}
+                  </Badge>
+                )}
+              </div>
+              {needsCustomer && customer && (
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <label htmlFor="due-date" className="text-muted-foreground">
+                    Vencimento (opcional)
+                  </label>
+                  <Input
+                    id="due-date"
+                    type="date"
+                    className="h-9 w-40"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                  />
+                </div>
+              )}
+              {needsCustomer && customer && (
+                <p className="text-xs text-muted-foreground">
+                  O saldo de {formatBRL(remainingCents)} será lançado como débito do cliente (sem
+                  juros).
+                </p>
+              )}
+
+              <ErrorNotice error={sale.error} />
+              <Button
+                className="h-12 w-full text-base"
+                disabled={!canFinalize}
+                onClick={() => sale.mutate()}
+              >
+                {sale.isPending ? 'Registrando…' : 'Finalizar venda (F9)'}
+              </Button>
+              {blocker && lines.length > 0 && (
+                <p className="text-center text-xs text-muted-foreground">{blocker}</p>
+              )}
+            </CardContent>
+          </Card>
+          <Button variant="outline" disabled={sale.isPending} onClick={() => setStep('customer')}>
+            Voltar para cliente
+          </Button>
+        </section>
+      )}
     </div>
   );
 }

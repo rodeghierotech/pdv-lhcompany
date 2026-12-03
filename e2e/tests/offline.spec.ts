@@ -8,6 +8,7 @@ import {
   auth,
   brlPattern,
   closeOpenCash,
+  continueWithoutCustomer,
   createStockedVariantFull,
 } from './helpers.js';
 
@@ -69,6 +70,7 @@ test('vende offline, reinicia o navegador com venda pendente e sincroniza ao rec
 
   await page.getByLabel('Buscar produto').fill(sku);
   await page.getByLabel('Buscar produto').press('Enter'); // catálogo local
+  await continueWithoutCustomer(page);
   await expect(page.getByTestId('total')).toContainText(brlPattern(4500));
   await page.getByRole('button', { name: 'Dinheiro', exact: true }).click();
   await page.getByRole('button', { name: /Finalizar venda/ }).click();
@@ -82,6 +84,7 @@ test('vende offline, reinicia o navegador com venda pendente e sincroniza ao rec
   // Fiado/parcial exigem o servidor: bloqueado offline.
   await page.getByLabel('Buscar produto').fill(sku);
   await page.getByLabel('Buscar produto').press('Enter');
+  await continueWithoutCustomer(page);
   await page.getByRole('button', { name: 'PIX', exact: true }).click();
   await page.getByLabel('Valor 1').fill('10,00');
   await expect(page.getByRole('button', { name: /Finalizar venda/ })).toBeDisabled();
@@ -133,6 +136,7 @@ test('reenvia venda uma única vez quando o gateway perde a resposta após grava
     await page.goto('/vender');
     await page.getByLabel('Buscar produto').fill(sku);
     await page.getByLabel('Buscar produto').press('Enter');
+    await continueWithoutCustomer(page);
     await expect(page.getByTestId('total')).toContainText(brlPattern(4500));
     await page.getByRole('button', { name: 'Dinheiro', exact: true }).click();
 

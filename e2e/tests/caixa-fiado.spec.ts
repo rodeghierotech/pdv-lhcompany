@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { adminToken, closeOpenCash, createStockedVariant, login } from './helpers.js';
+import {
+  adminToken,
+  closeOpenCash,
+  continueWithoutCustomer,
+  createStockedVariant,
+  login,
+} from './helpers.js';
 
 const BRL = (v: string) =>
   new RegExp(v.replace(/\./g, '\\.').replace(',', ',').replace(/ /g, '\\s'));
@@ -30,27 +36,34 @@ test('caixa → venda à vista → fiado parcial → recebimento posterior → s
   await page.goto('/vender');
   await page.getByLabel('Buscar produto').fill(sku);
   await page.getByLabel('Buscar produto').press('Enter');
+  await continueWithoutCustomer(page);
   await expect(page.getByTestId('total')).toContainText(BRL('50,00'));
   await page.getByRole('button', { name: 'Dinheiro', exact: true }).click();
   await page.getByRole('button', { name: /Finalizar venda/ }).click();
   await expect(page.getByRole('status').filter({ hasText: /concluída/ })).toContainText('pago');
 
   // Venda 2: 2 un. (R$ 100,00), só R$ 40,00 em PIX → parcial; cliente obrigatório.
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.getByLabel('Buscar produto').fill(sku);
   await page.getByLabel('Buscar produto').press('Enter');
   await page.getByLabel(`Aumentar ${sku}`).click();
+  await continueWithoutCustomer(page);
   await page.getByRole('button', { name: 'PIX', exact: true }).click();
   await page.getByLabel('Valor 1').fill('40,00');
   await expect(page.getByRole('button', { name: /Finalizar venda/ })).toBeDisabled();
   await expect(page.getByText('Informe o cliente para fiado/parcial')).toBeVisible();
+  await page.getByRole('button', { name: 'Adicionar cliente' }).click();
   await page.getByRole('button', { name: /Novo cliente/ }).click();
   await page.locator('#new-customer-name').fill(customerName);
   await page.getByRole('button', { name: 'Cadastrar' }).click();
+  await page.getByRole('button', { name: 'Ir para pagamento' }).click();
+  await expect(page.getByLabel('Valor 1')).toHaveValue('40,00');
   await page.getByLabel('Vencimento (opcional)').fill('2099-12-31');
   await page.getByRole('button', { name: /Finalizar venda/ }).click();
   await expect(page.getByRole('status').filter({ hasText: /concluída/ })).toContainText(
     'a receber R$',
   );
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   // Conta-corrente: saldo devedor R$ 60,00.
   await page.goto('/clientes');

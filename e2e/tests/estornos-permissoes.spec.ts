@@ -6,6 +6,7 @@ import {
   adminToken,
   auth,
   closeOpenCash,
+  continueWithoutCustomer,
   createStockedVariant,
 } from './helpers.js';
 import type { Page } from '@playwright/test';
@@ -53,6 +54,7 @@ test('devolução e cancelamento movimentam o caixa por compensação; vendedor 
   await page.getByLabel('Buscar produto').press('Enter');
   await page.getByLabel(`Aumentar ${sku}`).click();
   await page.getByLabel(`Aumentar ${sku}`).click();
+  await continueWithoutCustomer(page);
   await page.getByRole('button', { name: 'Dinheiro', exact: true }).click();
   await page.getByRole('button', { name: /Finalizar venda/ }).click();
   await page.getByRole('link', { name: 'Ver venda' }).click();
@@ -76,6 +78,7 @@ test('devolução e cancelamento movimentam o caixa por compensação; vendedor 
   await page.goto('/vender');
   await page.getByLabel('Buscar produto').fill(sku);
   await page.getByLabel('Buscar produto').press('Enter');
+  await continueWithoutCustomer(page);
   await page.getByRole('button', { name: 'PIX', exact: true }).click();
   await page.getByRole('button', { name: /Finalizar venda/ }).click();
   await page.getByRole('link', { name: 'Ver venda' }).click();

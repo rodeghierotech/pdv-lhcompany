@@ -6,6 +6,8 @@ Base reutilizável da Rodeghiero Tech. Primeira implantação: LH Company. Sem m
 
 O layout autenticado compartilha as rotas e permissões entre desktop e mobile. No desktop, a sidebar fixa concentra a navegação. No mobile, os atalhos de operação ficam na barra inferior e as demais rotas autorizadas ficam no menu Mais.
 
+A tela de venda mantém um único rascunho ao navegar entre Carrinho, Cliente e Pagamento. Somente a última etapa registra a venda pela API ou enfileira a operação offline conforme as regras existentes.
+
 ```
  Navegador (PWA)          Vercel (arquitetura alvo)             Externo
 ┌───────────────────┐    ┌──────────────────────────┐

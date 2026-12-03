@@ -15,6 +15,11 @@ export async function adminToken(request: APIRequestContext): Promise<string> {
 
 export const auth = (token: string) => ({ authorization: `Bearer ${token}` });
 
+export async function continueWithoutCustomer(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Continuar para cliente' }).click();
+  await page.getByRole('button', { name: 'Continuar sem cliente' }).click();
+}
+
 /** Fecha o caixa aberto do admin (se houver) para o teste começar de um estado conhecido. */
 export async function closeOpenCash(request: APIRequestContext, token: string): Promise<void> {
   const cur = await request.get(`${API}/cash/current`, { headers: auth(token) });

@@ -25,6 +25,7 @@ Legenda: ✅ implementado e verificado · 🟡 parcial · ⬜ não iniciado · �
 - [x] Login, JWT HS256 (8 h), papéis `admin`/`gerente`/`vendedor`, permissões em `packages/shared`
 - [x] Navegação mobile com barra inferior para os atalhos operacionais e menu Mais para as demais rotas autorizadas. Alteração disponível no ambiente de desenvolvimento.
 - [x] Navegação desktop com sidebar fixa, atalhos agrupados por função e status operacionais no cabeçalho. Alteração disponível no ambiente de desenvolvimento.
+- [x] Fluxo de venda em três etapas (Carrinho, Cliente e Pagamento) no desktop e no mobile.
 - [x] Usuário recarregado do banco a cada requisição (desativação vale imediatamente)
 - [x] Hash scrypt, resposta uniforme p/ credencial inválida, rate limit no login
 - [x] Erros centralizados, logs estruturados (pino) com redação de `Authorization`
