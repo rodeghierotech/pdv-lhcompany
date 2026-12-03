@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   Banknote,
   BarChart3,
+  ChevronRight,
   Ellipsis,
   HandCoins,
   LogOut,
@@ -49,15 +50,18 @@ export function Layout() {
   const { user, logout, can } = useAuth();
   const { online, pending, conflicts, grantValid } = useOffline();
   const cash = useCashSession();
-  const navigation = [
-    ...(can('report:read') ? [{ to: '/painel', label: 'Painel', icon: BarChart3 }] : []),
-    ...nav,
+  const reports = can('report:read') ? [{ to: '/painel', label: 'Painel', icon: BarChart3 }] : [];
+  const settings = [
     ...(can('integration:read') ? [{ to: '/integracoes', label: 'Integrações', icon: Plug }] : []),
     ...(can('settings:manage')
       ? [{ to: '/configuracoes', label: 'Configurações', icon: Settings }]
       : []),
   ];
-  const overflowNav = navigation.filter((item) => !mobileNav.includes(item));
+  const navigation = [...reports, ...nav, ...settings];
+  const menuGroups = [
+    { label: 'Operação', items: nav.filter((item) => !mobileNav.includes(item)) },
+    { label: 'Gestão', items: [...reports, ...settings] },
+  ];
   const activeSection = navigation.find(
     ({ to }) => pathname === to || pathname.startsWith(`${to}/`),
   );
@@ -204,7 +208,7 @@ export function Layout() {
                 className={cn(
                   mobileItem,
                   activeSection &&
-                    overflowNav.includes(activeSection) &&
+                    !mobileNav.includes(activeSection) &&
                     'bg-accent text-foreground',
                 )}
               >
@@ -212,30 +216,54 @@ export function Layout() {
                 Mais
               </button>
             </DialogTrigger>
-            <DialogContent title="Mais">
-              <div className="grid gap-1">
-                {overflowNav.map(({ to, label, icon: Icon }) => (
-                  <DialogClose key={to} asChild>
-                    <NavLink
-                      to={to}
-                      className={({ isActive }) =>
-                        cn(
-                          'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium hover:bg-accent',
-                          isActive && 'bg-accent text-foreground',
-                        )
-                      }
-                    >
-                      <Icon aria-hidden="true" className="size-5" />
-                      {label}
-                    </NavLink>
-                  </DialogClose>
-                ))}
+            <DialogContent
+              title="Mais"
+              className="top-auto bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-h-[85dvh] w-[calc(100%-1rem)] translate-y-0 p-4"
+            >
+              <div className="grid gap-4">
+                {menuGroups
+                  .filter(({ items }) => items.length > 0)
+                  .map(({ label, items }) => (
+                    <section key={label} aria-label={label}>
+                      <h3 className="mb-1 px-2 text-xs font-medium text-muted-foreground">
+                        {label}
+                      </h3>
+                      <ul className="divide-y overflow-hidden rounded-xl border">
+                        {items.map(({ to, label: itemLabel, icon: Icon }) => (
+                          <li key={to}>
+                            <DialogClose asChild>
+                              <NavLink
+                                to={to}
+                                className="flex min-h-11 items-center gap-3 px-3 text-sm font-medium hover:bg-accent focus-visible:-outline-offset-2 aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
+                              >
+                                <Icon
+                                  aria-hidden="true"
+                                  className="size-4 shrink-0 text-muted-foreground"
+                                />
+                                <span className="flex-1">{itemLabel}</span>
+                                <ChevronRight
+                                  aria-hidden="true"
+                                  className="size-4 shrink-0 text-muted-foreground"
+                                />
+                              </NavLink>
+                            </DialogClose>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
               </div>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 border-t pt-3">
-                <span className="text-sm text-muted-foreground">
-                  {user?.name} · {user?.role}
-                </span>
-                <Button variant="ghost" size="sm" onClick={() => void requestLogout()}>
+              <div className="mt-4 flex items-center justify-between gap-3 border-t pt-3">
+                <div className="min-w-0">
+                  <p className="wrap-break-word text-sm font-medium">{user?.name}</p>
+                  <p className="text-xs text-muted-foreground capitalize">{user?.role}</p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="min-h-11 shrink-0"
+                  onClick={() => void requestLogout()}
+                >
                   <LogOut /> Sair
                 </Button>
               </div>
