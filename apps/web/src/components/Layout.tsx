@@ -34,12 +34,11 @@ const register = { to: '/caixa', label: 'Caixa', icon: Banknote };
 const products = { to: '/produtos', label: 'Produtos', icon: Package };
 const mobileNav = [sales, register, sell, products];
 const nav = [
-  sell,
   sales,
   register,
+  products,
   { to: '/clientes', label: 'Clientes', icon: Users },
   { to: '/fiado', label: 'Fiado', icon: HandCoins },
-  products,
   { to: '/estoque-baixo', label: 'Estoque baixo', icon: AlertTriangle },
 ];
 const mobileItem =
@@ -57,10 +56,15 @@ export function Layout() {
       ? [{ to: '/configuracoes', label: 'Configurações', icon: Settings }]
       : []),
   ];
-  const navigation = [...reports, ...nav, ...settings];
+  const management = [...reports, ...settings];
+  const navigation = [sell, ...nav, ...management];
   const menuGroups = [
     { label: 'Operação', items: nav.filter((item) => !mobileNav.includes(item)) },
-    { label: 'Gestão', items: [...reports, ...settings] },
+    { label: 'Gestão', items: management },
+  ];
+  const desktopGroups = [
+    { label: 'Operação', items: nav },
+    { label: 'Gestão', items: management },
   ];
   const activeSection = navigation.find(
     ({ to }) => pathname === to || pathname.startsWith(`${to}/`),
@@ -81,30 +85,59 @@ export function Layout() {
   }
 
   return (
-    <div className="min-h-screen [--mobile-nav-height:4rem]">
+    <div className="min-h-screen [--desktop-nav-width:14rem] [--mobile-nav-height:4rem] lg:pl-[var(--desktop-nav-width)]">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[var(--desktop-nav-width)] flex-col border-r bg-card lg:flex">
+        <div className="flex min-h-16 shrink-0 items-center gap-2.5 border-b px-4">
+          <img src="/icon.svg" alt="" className="size-7 shrink-0 rounded-md" />
+          <span className="text-sm font-semibold">{STORE_NAME}</span>
+        </div>
+        <nav aria-label="Principal" className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
+          <NavLink
+            to={sell.to}
+            className="flex min-h-11 items-center gap-3 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 aria-[current=page]:ring-2 aria-[current=page]:ring-ring aria-[current=page]:ring-offset-2"
+          >
+            <ShoppingCart aria-hidden="true" className="size-4 shrink-0" />
+            Vender
+          </NavLink>
+          {desktopGroups
+            .filter(({ items }) => items.length > 0)
+            .map(({ label, items }) => (
+              <section key={label} aria-label={label} className="mt-5">
+                <h3 className="mb-1 px-3 text-xs font-medium text-muted-foreground">{label}</h3>
+                <ul className="grid gap-0.5">
+                  {items.map(({ to, label: itemLabel, icon: Icon }) => (
+                    <li key={to}>
+                      <NavLink
+                        to={to}
+                        className="flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground pointer-coarse:min-h-11"
+                      >
+                        <Icon aria-hidden="true" className="size-4 shrink-0" />
+                        {itemLabel}
+                      </NavLink>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+        </nav>
+        <div className="shrink-0 border-t p-3">
+          <p className="wrap-break-word px-3 text-sm font-medium">{user?.name}</p>
+          <p className="px-3 text-xs text-muted-foreground capitalize">{user?.role}</p>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="mt-2 w-full justify-start"
+            onClick={() => void requestLogout()}
+          >
+            <LogOut /> Sair
+          </Button>
+        </div>
+      </aside>
       <header className="sticky top-0 z-40 border-b bg-card shadow-surface">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-1 lg:justify-start lg:gap-x-6 lg:gap-y-2 lg:py-3">
-          <span className="text-base font-semibold lg:hidden">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-1 lg:min-h-16 lg:gap-x-6 lg:gap-y-2 lg:py-2">
+          <span className="text-base font-semibold">
             {activeSection?.label ?? (pathname === '/sincronizacao' ? 'Sincronização' : STORE_NAME)}
           </span>
-          <span className="hidden text-base font-semibold lg:inline">PDV · {STORE_NAME}</span>
-          <nav aria-label="Principal" className="hidden min-w-0 flex-1 flex-wrap gap-1 lg:flex">
-            {navigation.map(({ to, label, icon: Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                className={({ isActive }) =>
-                  cn(
-                    'inline-flex min-h-10 items-center gap-2 rounded-md border border-transparent px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground motion-safe:transition-colors motion-safe:duration-150 pointer-coarse:min-h-11',
-                    isActive && 'border-border bg-accent text-foreground',
-                  )
-                }
-              >
-                <Icon aria-hidden="true" className="size-4 shrink-0" />
-                {label}
-              </NavLink>
-            ))}
-          </nav>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {cash.data && (
               <Link
@@ -142,18 +175,6 @@ export function Layout() {
                 <WifiOff className="size-3" /> Sem conexão
               </Badge>
             )}
-            <span className="hidden text-sm text-muted-foreground lg:inline">
-              {user?.name} · {user?.role}
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="hidden lg:inline-flex"
-              onClick={() => void requestLogout()}
-              aria-label="Sair"
-            >
-              <LogOut /> <span className="hidden sm:inline">Sair</span>
-            </Button>
           </div>
         </div>
         {!online && (

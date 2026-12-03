@@ -4,7 +4,7 @@ Base reutilizável da Rodeghiero Tech. Primeira implantação: LH Company. Sem m
 
 ## 1. Visão geral
 
-O layout autenticado compartilha as rotas e permissões entre desktop e mobile. No mobile, os atalhos de operação ficam na barra inferior e as demais rotas autorizadas ficam no menu Mais.
+O layout autenticado compartilha as rotas e permissões entre desktop e mobile. No desktop, a sidebar fixa concentra a navegação. No mobile, os atalhos de operação ficam na barra inferior e as demais rotas autorizadas ficam no menu Mais.
 
 ```
  Navegador (PWA)          Vercel (arquitetura alvo)             Externo

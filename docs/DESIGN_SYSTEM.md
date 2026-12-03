@@ -37,7 +37,7 @@ Button, Input, Label, Badge, Card, Table, Dialog, Toaster (sonner). Novos compon
 
 - **PDV (`/vender`)**: busca com foco automático (Enter adiciona leitura exata de SKU/código de barras; F2 foca a busca, F9 finaliza); carrinho à esquerda, cliente/pagamento à direita; status Pago/Parcial/Fiado visível; erros de negócio com mensagem acionável (`lib/errors.ts`).
 
-- **Layout desktop**: cabeçalho com loja, navegação, usuário e indicadores de estado.
+- **Layout desktop**: sidebar fixa com a loja, Vender em destaque, grupos Operação e Gestão e rodapé com conta e saída. O cabeçalho da área de trabalho mostra a seção atual e os estados de caixa, conexão e sincronização.
 - **Layout mobile**: cabeçalho compacto com a seção atual e avisos de conexão ou sincronização. A barra inferior fixa reúne **Vendas**, **Caixa**, **Vender**, **Produtos** e **Mais**. O menu Mais abre junto à parte inferior da tela, agrupa os atalhos em Operação e Gestão conforme as permissões e mantém a conta e a saída em um rodapé separado. O conteúdo reserva espaço para a barra e para a área segura inferior.
 - **Listas**: busca no topo (debounce 250 ms), tabela densa, paginação.
 - **Formulários**: validação com zod (schemas compartilhados), valores monetários em campo de texto com máscara BRL convertido para centavos.

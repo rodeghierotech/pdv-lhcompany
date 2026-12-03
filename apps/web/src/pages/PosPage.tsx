@@ -376,7 +376,7 @@ export function PosPage() {
   const setSingleRow = (method: PaymentMethod) => setRows([newRow(method, totals.totalCents)]);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_26rem]">
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_26rem]">
       {/* ---------------- Coluna esquerda: busca + carrinho ---------------- */}
       <div className="space-y-4">
         {!cashOpen && (
