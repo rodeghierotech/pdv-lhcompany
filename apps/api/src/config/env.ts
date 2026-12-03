@@ -53,7 +53,12 @@ function loadDotenv(): void {
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (source === process.env) loadDotenv();
-  const parsed = envSchema.safeParse(source);
+  // O runtime Fastify da Vercel espera a aplicação escutando na porta 3000.
+  // Localmente, preservamos a porta 3333 usada pelo frontend durante o dev.
+  const parsed = envSchema.safeParse({
+    ...source,
+    PORT: source.PORT ?? (source.VERCEL === '1' ? '3000' : undefined),
+  });
   if (!parsed.success) {
     const problems = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
     throw new Error(`Configuração inválida: ${problems}`);

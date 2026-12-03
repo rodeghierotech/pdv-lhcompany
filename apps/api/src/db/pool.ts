@@ -1,6 +1,30 @@
 import pg from 'pg';
+import { supabaseRootCa } from './supabase-root-ca.js';
 
 export type Db = pg.Pool | pg.PoolClient;
+
+function connectionOptions(connectionString: string): pg.PoolConfig {
+  if (!URL.canParse(connectionString)) return { connectionString };
+
+  const url = new URL(connectionString);
+  const isSupabase =
+    url.hostname.endsWith('.pooler.supabase.com') ||
+    /^db\.[a-z0-9]+\.supabase\.co$/.test(url.hostname);
+  const sslMode = url.searchParams.get('sslmode');
+  const hasCustomTls = ['sslrootcert', 'sslcert', 'sslkey', 'ssl', 'uselibpqcompat'].some((name) =>
+    url.searchParams.has(name),
+  );
+  if (!isSupabase || hasCustomTls || (sslMode !== 'require' && sslMode !== 'verify-full')) {
+    return { connectionString };
+  }
+
+  // Parâmetros SSL na URL substituem o objeto ssl no driver pg.
+  url.searchParams.delete('sslmode');
+  return {
+    connectionString: url.toString(),
+    ssl: { ca: supabaseRootCa, rejectUnauthorized: true },
+  };
+}
 
 export function createPool(
   connectionString: string,
@@ -8,7 +32,7 @@ export function createPool(
   { max = 10 }: { max?: number } = {},
 ): pg.Pool {
   const pool = new pg.Pool({
-    connectionString,
+    ...connectionOptions(connectionString),
     max,
     // O banco gerenciado pode encerrar conexões ociosas; evita reutilizar conexões mortas.
     idleTimeoutMillis: 10_000,

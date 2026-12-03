@@ -5,18 +5,26 @@ import { test } from 'node:test';
 const file = (path) => new URL(`../${path}`, import.meta.url);
 const config = (path) => JSON.parse(readFileSync(file(path), 'utf8'));
 
-test('a API usa apenas a entrada Fastify reconhecida pela Vercel e o agendamento externo', () => {
+test('a API encaminha as rotas para a função Node e usa agendamento externo', () => {
   const api = config('apps/api/vercel.json');
+  assert.equal(api.framework, null);
   assert.equal(api.crons, undefined);
-  assert.equal(api.buildCommand, undefined);
+  assert.equal(api.buildCommand, 'pnpm typecheck && pnpm build');
   const candidates = ['app', 'index', 'server'].flatMap((name) =>
-    ['', 'src/'].map((prefix) => `apps/api/${prefix}${name}.ts`),
+    ['', 'src/'].flatMap((prefix) =>
+      ['js', 'mjs', 'cjs', 'ts', 'mts', 'cts'].map(
+        (extension) => `apps/api/${prefix}${name}.${extension}`,
+      ),
+    ),
   );
   assert.deepEqual(
     candidates.filter((path) => existsSync(file(path))),
-    ['apps/api/src/server.ts'],
+    [],
   );
   assert.equal(existsSync(file('render.yaml')), false);
+  assert.deepEqual(api.rewrites, [{ source: '/(.*)', destination: '/api/handler' }]);
+  assert.ok(existsSync(file('apps/api/api/handler.js')));
+  assert.ok(existsSync(file('apps/api/public/.gitkeep')));
 });
 
 test('a PWA suporta links diretos sem reescrever o service worker e os módulos', () => {

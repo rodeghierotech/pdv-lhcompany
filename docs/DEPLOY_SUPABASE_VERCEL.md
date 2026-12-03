@@ -4,12 +4,12 @@
 
 Crie dois projetos Vercel no mesmo repositório e habilite acesso aos arquivos fora do Root Directory para resolver o workspace pnpm e `packages/shared`. Use Node.js 22 e mantenha as configurações de build padrão da plataforma. O projeto comercial da loja requer um plano que permita uso comercial. O [Vercel Hobby é restrito a uso pessoal não comercial](https://vercel.com/docs/plans/hobby).
 
-| Projeto | Root Directory | Configuração                                                           |
-| ------- | -------------- | ---------------------------------------------------------------------- |
-| API     | `apps/api`     | Fastify detectado em `src/server.ts`. Sem override de build ou output. |
-| PWA     | `apps/web`     | Vite, saída `dist`, fallback SPA e revalidação do service worker.      |
+| Projeto | Root Directory | Configuração                                                                                                         |
+| ------- | -------------- | -------------------------------------------------------------------------------------------------------------------- |
+| API     | `apps/api`     | Preset Other com a função Node `api/handler.js` e runtime compilado. O build executa `pnpm typecheck && pnpm build`. |
+| PWA     | `apps/web`     | Vite, saída `dist`, fallback SPA e revalidação do service worker.                                                    |
 
-- Na API, configure `DATABASE_URL` usando a URI Supavisor em **Transaction mode**, com `sslmode=require`, e defina `DATABASE_POOL_MAX=1`. Escolha uma região da Vercel próxima do banco.
+- Na API, configure `DATABASE_URL` usando a URI Supavisor em **Transaction mode**, com `sslmode=verify-full`, e defina `DATABASE_POOL_MAX=1`. A API usa a CA pública do Supabase para verificar o certificado e o hostname. Escolha uma região da Vercel próxima do banco.
 - Defina `JWT_SECRET`, `CORS_ORIGINS` com a origem HTTPS da PWA, `PUBLIC_API_URL` com a origem HTTPS da API e `WEB_URL` com o endereço da PWA.
 - Quando for homologar a integração, configure `NUVEMSHOP_APP_ID`, `NUVEMSHOP_CLIENT_SECRET`, `NUVEMSHOP_USER_AGENT` e `INTEGRATION_ENCRYPTION_KEY`. Mantenha a chave de cifragem estável e protegida. No projeto web, configure somente `VITE_API_URL` e `VITE_STORE_NAME`.
 - Use credenciais do ambiente de teste em previews. Reserve os segredos e a URI do banco da loja para o ambiente Production.

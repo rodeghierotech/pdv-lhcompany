@@ -3,7 +3,8 @@ import { cpSync } from 'node:fs';
 
 export default defineConfig({
   entry: [
-    'src/server.ts',
+    'src/local-server.ts',
+    'src/runtime.ts',
     'src/worker.ts',
     'src/scripts/migrate.ts',
     'src/scripts/create-admin.ts',

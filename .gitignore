@@ -10,3 +10,5 @@ coverage
 dev-dist
 test-results
 playwright-report
+
+.vercel

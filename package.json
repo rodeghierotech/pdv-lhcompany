@@ -6,7 +6,7 @@
   "description": "PDV offline-first da LH Company — base reutilizável da Rodeghiero Tech",
   "packageManager": "pnpm@10.28.0",
   "engines": {
-    "node": ">=22"
+    "node": "22.x"
   },
   "scripts": {
     "dev:api": "pnpm --filter @pdv/api dev",

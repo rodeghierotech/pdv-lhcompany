@@ -167,6 +167,8 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Ve
 - [x] Migrations `001` a `009` aplicadas no Supabase de teste (`zintrzgsxekojkbnwrgg`) e confirmadas em `public.schema_migrations`. A consulta PostgreSQL confirmou RLS em todas as tabelas do PDV e ausência de privilégio `SELECT` para `anon` e `authenticated` nas 33 relações verificadas, incluindo `sale_summary`.
 - [x] Data API habilitada no Supabase de teste. As 33 consultas HTTP com chave publicável, sem token de usuário e com `limit=0`, retornaram HTTP 401 e código PostgreSQL `42501`, incluindo a view `sale_summary`.
 - A homologação dispensa Supabase Auth. A restrição de `authenticated` foi verificada no PostgreSQL e o teste HTTP foi executado como `anon`.
+- [x] Restaurar a API na Vercel. O domínio público respondeu HTTP 200 em `GET /health`, HTTP 204 no preflight da PWA e HTTP 401 para credenciais fictícias em `POST /auth/login`.
+- [ ] Confirmar o login na PWA com uma conta real de produção.
 - [ ] Validar o ciclo agendado com uma loja real de teste da Nuvemshop.
 - [ ] Medir p95 de venda, busca e sincronização em homologação.
 - [x] CI configurado para verificar as permissões da Data API no PostgreSQL descartável e executar o E2E com uma conexão por processo.

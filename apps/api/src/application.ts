@@ -1,5 +1,5 @@
 import Fastify from 'fastify';
-import type { FastifyError, FastifyInstance } from 'fastify';
+import type { FastifyError, FastifyInstance, FastifyServerOptions } from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import type pg from 'pg';
@@ -34,13 +34,8 @@ export interface BuildOptions {
 export const redactUrl = (url: string | undefined): string | undefined =>
   url?.replace(/([?&](?:code|state|access_token|token|client_secret)=)[^&]*/gi, '$1[redigido]');
 
-export async function buildApp({
-  env,
-  pool,
-  nuvemshop,
-  logStream,
-}: BuildOptions): Promise<FastifyInstance> {
-  const app = Fastify({
+export function fastifyOptions(env: Env, logStream?: NodeJS.WritableStream): FastifyServerOptions {
+  return {
     logger:
       env.LOG_LEVEL === 'silent'
         ? false
@@ -64,8 +59,22 @@ export async function buildApp({
           },
     trustProxy: true, // atrás do proxy da plataforma
     bodyLimit: 1_048_576,
-  });
+  };
+}
 
+export async function buildApp(
+  options: BuildOptions,
+  createFastify = Fastify,
+): Promise<FastifyInstance> {
+  const app = createFastify(fastifyOptions(options.env, options.logStream));
+  await registerApp(app, options);
+  return app;
+}
+
+export async function registerApp(
+  app: FastifyInstance,
+  { env, pool, nuvemshop }: BuildOptions,
+): Promise<void> {
   // Handlers ANTES dos plugins de rota: contextos filhos herdam o handler vigente no registro.
   app.setNotFoundHandler((_req, reply) =>
     reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Rota não encontrada' } }),
@@ -126,6 +135,4 @@ export async function buildApp({
   const deps = createNuvemshopDeps(pool, env, nuvemshop);
   await app.register(nuvemshopRoutes, { deps });
   registerNuvemshopCron(app, env.CRON_SECRET, () => runCycle(deps));
-
-  return app;
 }

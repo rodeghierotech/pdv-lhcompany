@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "tsx watch src/local-server.ts",
     "build": "tsup",
-    "start": "node dist/server.js",
+    "start": "node dist/local-server.js",
     "worker": "tsx src/worker.ts",
     "worker:prod": "node dist/worker.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
