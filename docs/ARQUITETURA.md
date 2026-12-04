@@ -118,6 +118,7 @@ Módulo `apps/api/src/modules/nuvemshop/`: `client.ts` (adaptador HTTP, porta `N
 
 - O [design de infraestrutura](superpowers/specs/2026-11-24-supabase-vercel-design.md) prevê dois projetos na Vercel (PWA e API), PostgreSQL no Supabase e ciclos da Nuvemshop acionados pelo Supabase Cron. A configuração e a validação estão descritas no [roteiro de deploy](DEPLOY_SUPABASE_VERCEL.md).
 - Eventos da Nuvemshop reservados por uma função interrompida voltam a ser elegíveis após cinco minutos. Um token de reserva impede que uma execução antiga finalize um evento já reservado por outra.
+- Na varredura de pedidos, uma resposta 404 só representa lista vazia se a API também informar `x-total-count: 0`. Sem essa confirmação, o ciclo informa a falha e mantém o cursor para a próxima tentativa.
 - Migrations: `pnpm db:migrate` (comando de pré-deploy), com lock consultivo para evitar corrida.
 - Config por cliente: variáveis de ambiente + (futuro) `store_settings`; identidade visual por variáveis CSS/`VITE_*`.
 

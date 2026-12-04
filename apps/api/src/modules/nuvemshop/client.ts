@@ -83,6 +83,7 @@ export function createNuvemshopClient(opts: ClientOptions): NuvemshopApi {
     method: string,
     path: string,
     body?: unknown,
+    allowEmptyCollection = false,
   ): Promise<{ json: any; link: string | null }> {
     let res: Response;
     try {
@@ -110,7 +111,12 @@ export function createNuvemshopClient(opts: ClientOptions): NuvemshopApi {
     if (res.status === 401 || res.status === 403) {
       throw new NuvemshopError('auth', `autorização recusada (${res.status})`, res.status);
     }
-    if (res.status === 404) throw new NuvemshopError('not_found', 'não encontrado', 404);
+    if (res.status === 404) {
+      if (allowEmptyCollection && res.headers.get('x-total-count') === '0') {
+        return { json: [], link: null };
+      }
+      throw new NuvemshopError('not_found', 'não encontrado', 404);
+    }
     if (res.status === 429) {
       throw new NuvemshopError(
         'rate_limit',
@@ -152,8 +158,11 @@ export function createNuvemshopClient(opts: ClientOptions): NuvemshopApi {
         per_page: String(PER_PAGE),
         status: 'any',
       });
-      const { json, link } = await request('GET', `/orders?${q}`);
-      const items = (Array.isArray(json) ? json : []).map(mapOrder);
+      const { json, link } = await request('GET', `/orders?${q}`, undefined, true);
+      if (!Array.isArray(json)) {
+        throw new NuvemshopError('permanent', 'resposta inválida da lista de pedidos');
+      }
+      const items = json.map(mapOrder);
       return { items, hasMore: hasNext(link, items.length) };
     },
     async listProducts(page) {

@@ -168,6 +168,8 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Ve
 - [ ] Configurar variáveis da Nuvemshop no projeto da API na Vercel.
 - [x] Homologação local em PostgreSQL 16 descartável no Docker, conforme execução relatada em 2026-12-02. Migrations `001` a `009` aplicadas e `pnpm check` aprovado com 316 testes e builds. O build web emitiu aviso de tamanho do bundle.
 - [x] Dois cenários de venda offline passaram no Chromium. Após perda da resposta e reenvio, a fila ficou zerada e o banco confirmou uma venda, um pagamento e uma baixa de estoque, com saldo de 5 para 4.
+- [x] Ensaio local do commit `a304ca9` em 2026-12-04: 10 cenários E2E passaram no Chromium com build da PWA, PostgreSQL 16 descartável e pool de uma conexão.
+- [x] Backup do ensaio restaurado em um segundo banco. Contagens e conteúdo de sete tabelas conferidos, incluindo 7 vendas, 11 pagamentos, 6 sessões de caixa e 16 movimentações de estoque. O saldo restaurado bateu com a soma das movimentações. A API conectada ao backup aceitou login e retornou HTTP 200 para saúde, vendas, produtos e caixa.
 - [x] RLS e ausência de acesso de `anon` e `authenticated` às tabelas do PDV e à view de vendas confirmados no PostgreSQL local.
 - [x] Recuperação da fila da Nuvemshop validada com API externa simulada, sem duplicar baixa na retomada nem no reenvio após perda de resposta.
 - [x] Migrations `001` a `009` aplicadas no Supabase de teste (`zintrzgsxekojkbnwrgg`) e confirmadas em `public.schema_migrations`. A consulta PostgreSQL confirmou RLS em todas as tabelas do PDV e ausência de privilégio `SELECT` para `anon` e `authenticated` nas 33 relações verificadas, incluindo `sale_summary`.
@@ -181,7 +183,7 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Ve
 - [x] Instrumentar espera pela conexão e duração SQL nas leituras de saúde, catálogo e busca. Adicionar workflow de disponibilidade e latência com histórico de 14 dias.
 - [ ] Confirmar execução do monitor na branch padrão, configurar conta dedicada para a sonda autenticada e validar a entrega dos alertas.
 - [x] CI configurado para verificar as permissões da Data API no PostgreSQL descartável e executar o E2E com uma conexão por processo.
-- [ ] Validar monitoramento de disponibilidade e atraso nas filas, restaurar backup em banco isolado e registrar o resultado.
+- [ ] Validar monitoramento de disponibilidade e atraso nas filas e ensaiar a restauração de um backup do ambiente hospedado em banco isolado.
 
 ---
 

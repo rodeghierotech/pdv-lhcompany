@@ -917,6 +917,27 @@ describe('falhas de eventos e credenciais', () => {
 });
 
 describe('OAuth e adaptador HTTP', () => {
+  it('aceita uma lista vazia apenas quando a Nuvemshop confirma a contagem', async () => {
+    const responses = [
+      new Response(null, { status: 404, headers: { 'x-total-count': '0' } }),
+      new Response(null, { status: 404 }),
+    ];
+    const api = createNuvemshopClient({
+      apiBase: 'https://api.nuvemshop.com.br/2025-03',
+      storeId: STORE,
+      accessToken: 'token-de-teste',
+      userAgent: 'PDV teste',
+      fetchImpl: async () => responses.shift()!,
+    });
+    const since = new Date('2026-12-04T00:00:00Z');
+
+    await expect(api.listOrdersUpdatedSince(since, 1)).resolves.toEqual({
+      items: [],
+      hasMore: false,
+    });
+    await expect(api.listOrdersUpdatedSince(since, 1)).rejects.toMatchObject({ kind: 'not_found' });
+  });
+
   it('state é de uso único e o token é guardado cifrado', async () => {
     await ctx.pool.query('delete from integration_connections');
     const { url } = await createInstallUrl(deps, ctx.users.admin.id);

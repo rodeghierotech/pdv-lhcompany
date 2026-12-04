@@ -1,6 +1,6 @@
 import { many, maybeOne, one, withTransaction } from '../../db/pool.js';
 import type { Db } from '../../db/pool.js';
-import { errors } from '../../shared/errors.js';
+import { AppError, errors } from '../../shared/errors.js';
 import { recordAudit } from '../audit/service.js';
 import {
   PROVIDER,
@@ -14,6 +14,7 @@ import {
 } from './deps.js';
 import type { NuvemshopDeps } from './deps.js';
 import { ingestWebhook } from './events.js';
+import { NuvemshopError } from './types.js';
 
 export interface ReconcileStats {
   checked: number;
@@ -170,6 +171,13 @@ export async function sweepOrders(deps: NuvemshopDeps): Promise<ReconcileStats> 
       if (!hasMore) break;
     }
   } catch (err) {
+    if (err instanceof NuvemshopError && err.kind === 'not_found') {
+      throw new AppError(
+        'NUVEMSHOP_ORDERS_NOT_FOUND',
+        502,
+        'A Nuvemshop respondeu com erro 404 ao consultar pedidos. A sincronização de pedidos ficou pendente.',
+      );
+    }
     if (!(await handleAuthFailure(deps, err))) throw err;
     return { ...stats, skipped: 'autorizacao_invalida' };
   }
