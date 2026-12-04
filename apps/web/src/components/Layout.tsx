@@ -88,8 +88,14 @@ export function Layout() {
     <div className="min-h-screen [--desktop-nav-width:14rem] [--mobile-nav-height:4rem] lg:pl-[var(--desktop-nav-width)]">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[var(--desktop-nav-width)] flex-col border-r bg-card lg:flex">
         <div className="flex min-h-16 shrink-0 items-center gap-2.5 border-b px-4">
-          <img src="/icon.svg" alt="" className="size-7 shrink-0 rounded-md" />
-          <span className="text-sm font-semibold">{STORE_NAME}</span>
+          <img
+            src="/lh-monograma.png"
+            alt=""
+            className="size-9 shrink-0 rounded-lg border"
+            width={36}
+            height={36}
+          />
+          <span className="text-sm font-semibold text-primary">{STORE_NAME}</span>
         </div>
         <nav aria-label="Principal" className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
           <NavLink
@@ -135,7 +141,14 @@ export function Layout() {
       </aside>
       <header className="sticky top-0 z-40 border-b bg-card shadow-surface">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-1 lg:min-h-16 lg:gap-x-6 lg:gap-y-2 lg:py-2">
-          <span className="text-base font-semibold">
+          <span className="flex items-center gap-2 text-base font-semibold">
+            <img
+              src="/lh-monograma.png"
+              alt=""
+              className="size-7 shrink-0 rounded-md border lg:hidden"
+              width={28}
+              height={28}
+            />
             {activeSection?.label ?? (pathname === '/sincronizacao' ? 'Sincronização' : STORE_NAME)}
           </span>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

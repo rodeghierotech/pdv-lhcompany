@@ -15,12 +15,12 @@ Interface para atendimento no balcão: densa o suficiente para ser rápida, calm
 | Token                                       | Uso                                    |
 | ------------------------------------------- | -------------------------------------- |
 | `--background` / `--foreground`             | Fundo e texto base                     |
-| `--primary`                                 | Ação principal (grafite escuro)        |
+| `--primary`                                 | Ação principal (azul LH, `#335288`)    |
 | `--muted`, `--border`                       | Superfícies secundárias, bordas        |
 | `--success` / `--warning` / `--destructive` | Estados (confirmada / pendente / erro) |
 | `--radius`                                  | 0.5rem                                 |
 
-Identidade (nome da loja, cor primária) vem de configuração (`VITE_STORE_NAME` e variáveis CSS), para reuso em outros clientes.
+O monograma fornecido pela LH Company aparece no login, na navegação e nos ícones da PWA. O azul do monograma orienta as ações principais, o foco e as superfícies de destaque. O nome da loja vem de `VITE_STORE_NAME` e as cores são definidas por variáveis CSS.
 
 Tipografia: sistema (`ui-sans-serif`), números tabulares (`tabular-nums`) em valores e quantidades. Moeda sempre via `formatBRL` (`packages/shared`).
 
@@ -70,3 +70,7 @@ Contraste AA, foco visível, `aria-label` em botões de ícone, diálogos via Ra
 ## Carregamento das rotas
 
 As rotas autenticadas carregam sob demanda. Enquanto o código da rota é carregado, a navegação anuncia “Carregando.” com `role="status"`. A PWA inclui os módulos dessas rotas no precache para o acesso offline após a instalação do service worker.
+
+## Formulários e confirmações
+
+Cadastros de produto e cliente, abertura de caixa, edição de limites e resolução de pendências abrem em diálogos da própria tela. Em Vender, o cadastro rápido vincula o novo cliente à venda, e o desconto geral é aplicado pelo diálogo da etapa Pagamento. As confirmações de estoque e da Nuvemshop usam o mesmo padrão, com a consequência da ação explícita e mensagens de erro no diálogo.

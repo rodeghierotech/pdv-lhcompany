@@ -2,10 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { ConfirmAction } from '@/components/ConfirmAction';
 import { ErrorNotice, PageHeader } from '@/components/shared';
 import { Button } from '@/components/ui/button';
 import { Badge, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/display';
-import { Input, Select } from '@/components/ui/form';
+import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+import { Field, Input, Select } from '@/components/ui/form';
 import { useAuth } from '@/hooks/useAuth';
 import { api } from '@/lib/api';
 import { describeApiError } from '@/lib/errors';
@@ -160,12 +162,10 @@ function Summary({ status }: { status: IntegrationStatus }) {
       toast.success(`${r.created.length} webhook(s) registrado(s) na loja`);
       invalidate();
     },
-    onError: fail,
   });
   const disconnect = useMutation({
     mutationFn: () => api('/integrations/nuvemshop/disconnect', { method: 'POST' }),
     onSuccess: invalidate,
-    onError: fail,
   });
   const restock = useMutation({
     mutationFn: (v: boolean) =>
@@ -264,25 +264,33 @@ function Summary({ status }: { status: IntegrationStatus }) {
                 {status.webhookUrl ?? 'PUBLIC_API_URL não configurada'}).
               </p>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!status.webhookUrl || register.isPending}
-                  onClick={() =>
-                    window.confirm('Registrar webhooks na loja Nuvemshop?') && register.mutate()
+                <ConfirmAction
+                  trigger={
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={!status.webhookUrl || register.isPending}
+                    >
+                      Registrar webhooks
+                    </Button>
                   }
-                >
-                  Registrar webhooks
-                </Button>
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  onClick={() =>
-                    window.confirm('Desconectar e apagar a credencial?') && disconnect.mutate()
+                  title="Registrar webhooks"
+                  description="Serão criadas assinaturas de eventos na loja Nuvemshop apontando para este PDV."
+                  confirmLabel="Registrar"
+                  onConfirm={() => register.mutateAsync()}
+                />
+                <ConfirmAction
+                  trigger={
+                    <Button size="sm" variant="destructive" disabled={disconnect.isPending}>
+                      Desconectar
+                    </Button>
                   }
-                >
-                  Desconectar
-                </Button>
+                  title="Desconectar a Nuvemshop"
+                  description="A credencial da loja será removida. Para retomar a integração, será preciso conectar a loja novamente."
+                  confirmLabel="Desconectar loja"
+                  destructive
+                  onConfirm={() => disconnect.mutateAsync()}
+                />
               </div>
             </div>
           )}
@@ -342,7 +350,6 @@ function Products() {
   const unlink = useMutation({
     mutationFn: (id: string) => api(`/integrations/nuvemshop/links/${id}`, { method: 'DELETE' }),
     onSuccess: invalidate,
-    onError: (e) => toast.error(describeApiError(e)),
   });
   const manage = can('integration:manage');
   return (
@@ -405,15 +412,17 @@ function Products() {
                 </p>
               </div>
               {manage && r.link && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    window.confirm('Desvincular esta variante?') && unlink.mutate(r.link!.id)
+                <ConfirmAction
+                  trigger={
+                    <Button size="sm" variant="outline" disabled={unlink.isPending}>
+                      Desvincular
+                    </Button>
                   }
-                >
-                  Desvincular
-                </Button>
+                  title="Desvincular variante"
+                  description={`Remover o vínculo de ${r.productName} (${r.sku}) com a Nuvemshop.`}
+                  confirmLabel="Desvincular variante"
+                  onConfirm={() => unlink.mutateAsync(r.link!.id)}
+                />
               )}
               {manage && !r.link && r.suggestion && (
                 <Button
@@ -444,6 +453,8 @@ function IssueItem({ issue }: { issue: Issue }) {
   const { can } = useAuth();
   const invalidate = useInvalidate();
   const [note, setNote] = useState('');
+  const [open, setOpen] = useState(false);
+  const [action, setAction] = useState('');
   const resolve = useMutation({
     mutationFn: (action: string) =>
       api(`/integrations/issues/${issue.id}/resolve`, {
@@ -451,10 +462,10 @@ function IssueItem({ issue }: { issue: Issue }) {
         body: { action, note: note || undefined },
       }),
     onSuccess: () => {
+      setOpen(false);
       toast.success('Pendência resolvida');
       invalidate();
     },
-    onError: (e) => toast.error(describeApiError(e)),
   });
   const manage = can('integration:manage');
   return (
@@ -468,54 +479,80 @@ function IssueItem({ issue }: { issue: Issue }) {
         {issue.sku ? ` · ${issue.sku}` : ''}
       </p>
       {manage && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Input
-            aria-label="Observação"
-            placeholder="Observação"
-            className="max-w-xs"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-          {(issue.kind === 'estoque_divergente' || issue.kind === 'envio_incerto') && (
-            <>
-              <Button
-                size="sm"
-                disabled={resolve.isPending}
-                onClick={() => resolve.mutate('aceitar_remoto')}
-              >
-                Aceitar estoque da loja
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={resolve.isPending}
-                onClick={() =>
-                  window.confirm('Sobrescrever o estoque da loja com o do PDV?') &&
-                  resolve.mutate('enviar_local')
-                }
-              >
-                Enviar estoque do PDV
-              </Button>
-            </>
-          )}
-          {(issue.kind === 'sem_estoque' || issue.kind === 'item_nao_mapeado') && (
-            <Button
-              size="sm"
-              disabled={resolve.isPending}
-              onClick={() => resolve.mutate('baixar_agora')}
-            >
-              Baixar estoque agora
+        <Dialog
+          open={open}
+          onOpenChange={(next) => {
+            if (resolve.isPending) return;
+            if (next) {
+              setNote('');
+              setAction('');
+              resolve.reset();
+            }
+            setOpen(next);
+          }}
+        >
+          <DialogTrigger asChild>
+            <Button size="sm" variant="outline">
+              Resolver pendência
             </Button>
-          )}
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={resolve.isPending}
-            onClick={() => resolve.mutate('ignorar')}
+          </DialogTrigger>
+          <DialogContent
+            title="Resolver pendência"
+            description={issue.title}
+            closeDisabled={resolve.isPending}
           >
-            Marcar como tratada
-          </Button>
-        </div>
+            <form
+              className="space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (action && !resolve.isPending) resolve.mutate(action);
+              }}
+            >
+              <Field label="Ação" htmlFor="issue-action">
+                <Select
+                  id="issue-action"
+                  value={action}
+                  onChange={(e) => setAction(e.target.value)}
+                >
+                  <option value="">Selecione uma ação</option>
+                  {(issue.kind === 'estoque_divergente' || issue.kind === 'envio_incerto') && (
+                    <>
+                      <option value="aceitar_remoto">Aceitar estoque da loja</option>
+                      <option value="enviar_local">Enviar estoque do PDV</option>
+                    </>
+                  )}
+                  {(issue.kind === 'sem_estoque' || issue.kind === 'item_nao_mapeado') && (
+                    <option value="baixar_agora">Baixar estoque agora</option>
+                  )}
+                  <option value="ignorar">Marcar como tratada</option>
+                </Select>
+              </Field>
+              {action === 'enviar_local' && (
+                <p className="text-sm text-warning">
+                  Ao confirmar, o estoque da loja será sobrescrito com o valor do PDV.
+                </p>
+              )}
+              <Field label="Observação (opcional)" htmlFor="issue-note">
+                <Input id="issue-note" value={note} onChange={(e) => setNote(e.target.value)} />
+              </Field>
+              <ErrorNotice error={resolve.error} />
+              <div className="flex justify-end gap-2">
+                <DialogClose asChild>
+                  <Button variant="ghost" disabled={resolve.isPending}>
+                    Cancelar
+                  </Button>
+                </DialogClose>
+                <Button
+                  type="submit"
+                  variant={action === 'enviar_local' ? 'destructive' : 'default'}
+                  disabled={!action || resolve.isPending}
+                >
+                  Confirmar ação
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
       )}
     </li>
   );

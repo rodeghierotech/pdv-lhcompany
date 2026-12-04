@@ -5,10 +5,12 @@ import { Link } from 'react-router-dom';
 import type { CategoryDTO, Paginated, ProductDTO } from '@pdv/shared';
 import { ErrorNotice, PageHeader } from '@/components/shared';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import { Badge, Card, Table, Td, Th } from '@/components/ui/display';
 import { Input, Select } from '@/components/ui/form';
 import { useAuth } from '@/hooks/useAuth';
 import { api } from '@/lib/api';
+import { ProductForm } from '@/components/ProductForm';
 
 function useDebounced<T>(value: T, ms: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -24,6 +26,7 @@ export function ProductsPage() {
   const [search, setSearch] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [page, setPage] = useState(1);
+  const [creating, setCreating] = useState(false);
   const q = useDebounced(search.trim(), 250);
 
   useEffect(() => setPage(1), [q, categoryId]);
@@ -48,11 +51,14 @@ export function ProductsPage() {
         title="Produtos"
         actions={
           can('product:write') && (
-            <Button asChild>
-              <Link to="/produtos/novo">
-                <Plus /> Novo produto
-              </Link>
-            </Button>
+            <Dialog open={creating} onOpenChange={setCreating}>
+              <DialogTrigger asChild>
+                <Button>
+                  <Plus /> Novo produto
+                </Button>
+              </DialogTrigger>
+              {creating && <ProductForm modal onCancel={() => setCreating(false)} />}
+            </Dialog>
           )
         }
       />

@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, UserPlus, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { formatBRL } from '@pdv/shared';
 import type { CustomerDTO, Paginated } from '@pdv/shared';
 import { ErrorNotice } from '@/components/shared';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/form';
 import { api } from '@/lib/api';
 
@@ -29,6 +30,7 @@ export function CustomerPicker({
   required: boolean;
 }) {
   const queryClient = useQueryClient();
+  const selectedRef = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
@@ -56,7 +58,11 @@ export function CustomerPicker({
 
   if (value) {
     return (
-      <div className="flex items-center justify-between gap-2 rounded-md border bg-card px-3 py-2">
+      <div
+        ref={selectedRef}
+        tabIndex={-1}
+        className="flex items-center justify-between gap-2 rounded-md border bg-card px-3 py-2"
+      >
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{value.name}</p>
           <p className="text-xs text-muted-foreground">
@@ -78,7 +84,7 @@ export function CustomerPicker({
 
   function onCreate(e: FormEvent) {
     e.preventDefault();
-    if (newName.trim().length < 2) return;
+    if (newName.trim().length < 2 || create.isPending) return;
     create.mutate({ name: newName.trim(), ...(newPhone.trim() ? { phone: newPhone.trim() } : {}) });
   }
 
@@ -125,42 +131,62 @@ export function CustomerPicker({
       {results.data && results.data.items.length === 0 && q.length >= 2 && (
         <p className="text-xs text-muted-foreground">Nenhum cliente encontrado.</p>
       )}
-      {creating ? (
-        <form onSubmit={onCreate} className="space-y-2 rounded-md border bg-card p-3">
-          <Field label="Nome *" htmlFor="new-customer-name">
-            <Input
-              id="new-customer-name"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              autoFocus
-            />
-          </Field>
-          <Field label="Telefone" htmlFor="new-customer-phone">
-            <Input
-              id="new-customer-phone"
-              value={newPhone}
-              onChange={(e) => setNewPhone(e.target.value)}
-            />
-          </Field>
-          <ErrorNotice error={create.error} />
-          <div className="flex gap-2">
-            <Button
-              type="submit"
-              size="sm"
-              disabled={create.isPending || newName.trim().length < 2}
-            >
-              Cadastrar
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setCreating(false)}>
-              Cancelar
-            </Button>
-          </div>
-        </form>
-      ) : (
-        <Button variant="ghost" size="sm" onClick={() => setCreating(true)}>
-          <UserPlus /> Novo cliente
-        </Button>
-      )}
+      <Dialog
+        open={creating}
+        onOpenChange={(open) => {
+          if (create.isPending) return;
+          if (open) create.reset();
+          setCreating(open);
+        }}
+      >
+        <DialogTrigger asChild>
+          <Button variant="ghost" size="sm">
+            <UserPlus /> Novo cliente
+          </Button>
+        </DialogTrigger>
+        <DialogContent
+          title="Novo cliente"
+          closeDisabled={create.isPending}
+          onCloseAutoFocus={(event) => {
+            if (!selectedRef.current) return;
+            event.preventDefault();
+            selectedRef.current.focus();
+          }}
+        >
+          <form onSubmit={onCreate} className="space-y-3">
+            <Field label="Nome *" htmlFor="new-customer-name">
+              <Input
+                id="new-customer-name"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                autoFocus
+              />
+            </Field>
+            <Field label="Telefone" htmlFor="new-customer-phone">
+              <Input
+                id="new-customer-phone"
+                value={newPhone}
+                onChange={(e) => setNewPhone(e.target.value)}
+              />
+            </Field>
+            <ErrorNotice error={create.error} />
+            <div className="flex justify-end gap-2">
+              <DialogClose asChild>
+                <Button size="sm" variant="ghost" disabled={create.isPending}>
+                  Cancelar
+                </Button>
+              </DialogClose>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={create.isPending || newName.trim().length < 2}
+              >
+                {create.isPending ? 'Cadastrando…' : 'Cadastrar'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

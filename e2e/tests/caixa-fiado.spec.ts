@@ -28,8 +28,10 @@ test('caixa → venda à vista → fiado parcial → recebimento posterior → s
 
   // Abertura de caixa com valor inicial.
   await page.goto('/caixa');
-  await page.getByLabel('Valor inicial (R$) *').fill('100,00');
   await page.getByRole('button', { name: 'Abrir caixa' }).click();
+  const openCash = page.getByRole('dialog', { name: 'Abrir caixa' });
+  await openCash.getByLabel('Valor inicial (R$) *').fill('100,00');
+  await openCash.getByRole('button', { name: 'Confirmar abertura' }).click();
   await expect(page.getByTestId('expected-cash')).toContainText(BRL('100,00'));
 
   // Venda 1: 1 un. paga integralmente em dinheiro (R$ 50,00).
@@ -40,6 +42,25 @@ test('caixa → venda à vista → fiado parcial → recebimento posterior → s
   await expect(summary).toContainText(BRL('50,00'));
   await continueWithoutCustomer(page);
   await expect(summary).toBeVisible();
+  await expect(page.getByTestId('total')).toContainText(BRL('50,00'));
+  const discountTrigger = page.getByRole('button', { name: 'Desconto geral' });
+  const discountDialog = page.getByRole('dialog', { name: 'Desconto geral' });
+  const discountInput = discountDialog.getByLabel('Desconto (%)');
+  await discountTrigger.click();
+  await discountInput.fill('10');
+  await page.keyboard.press('Escape');
+  await expect(discountDialog).toBeHidden();
+  await expect(discountTrigger).toBeFocused();
+  await expect(page.getByTestId('total')).toContainText(BRL('50,00'));
+
+  await discountTrigger.click();
+  await discountInput.fill('10');
+  await discountDialog.getByRole('button', { name: 'Aplicar desconto' }).click();
+  await expect(discountDialog).toBeHidden();
+  await expect(page.getByTestId('total')).toContainText(BRL('45,00'));
+  await discountTrigger.click();
+  await discountInput.fill('0');
+  await discountDialog.getByRole('button', { name: 'Aplicar desconto' }).click();
   await expect(page.getByTestId('total')).toContainText(BRL('50,00'));
   await page.getByRole('button', { name: 'Dinheiro', exact: true }).click();
   await page.getByRole('button', { name: /Finalizar venda/ }).click();
@@ -58,8 +79,13 @@ test('caixa → venda à vista → fiado parcial → recebimento posterior → s
   await expect(page.getByText('Informe o cliente para fiado/parcial')).toBeVisible();
   await page.getByRole('button', { name: 'Adicionar cliente' }).click();
   await page.getByRole('button', { name: /Novo cliente/ }).click();
-  await page.locator('#new-customer-name').fill(customerName);
-  await page.getByRole('button', { name: 'Cadastrar' }).click();
+  const newCustomer = page.getByRole('dialog', { name: 'Novo cliente' });
+  await newCustomer.getByLabel('Nome *').fill(customerName);
+  await newCustomer.getByRole('button', { name: 'Cadastrar' }).click();
+  await expect(newCustomer).toBeHidden();
+  await expect(page.getByRole('region', { name: 'Cliente', exact: true })).toContainText(
+    customerName,
+  );
   await page.getByRole('button', { name: 'Ir para pagamento' }).click();
   await expect(page.getByLabel('Valor 1')).toHaveValue('40,00');
   await page.getByLabel('Vencimento (opcional)').fill('2099-12-31');

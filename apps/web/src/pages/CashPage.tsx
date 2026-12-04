@@ -7,6 +7,7 @@ import { parseBRLToCents } from '@pdv/shared';
 import { invalidateCash, SessionPanel } from '@/components/CashSessionView';
 import { ErrorNotice, PageHeader } from '@/components/shared';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/display';
 import { Field, Input } from '@/components/ui/form';
 import { useAuth } from '@/hooks/useAuth';
@@ -17,6 +18,7 @@ import { newIdempotencyKey } from '@/lib/utils';
 function OpenCashForm() {
   const queryClient = useQueryClient();
   const [opening, setOpening] = useState('');
+  const [openingDialog, setOpeningDialog] = useState(false);
   const key = useRef(newIdempotencyKey());
   const cents = opening.trim() === '' ? null : parseBRLToCents(opening);
   const open = useMutation({
@@ -26,6 +28,7 @@ function OpenCashForm() {
         body: { idempotencyKey: key.current, openingCents: cents },
       }),
     onSuccess: () => {
+      setOpeningDialog(false);
       toast.success('Caixa aberto');
       invalidateCash(queryClient);
     },
@@ -33,35 +36,62 @@ function OpenCashForm() {
   return (
     <Card className="max-w-md">
       <CardHeader>
-        <CardTitle>Abrir caixa</CardTitle>
+        <CardTitle>Caixa fechado</CardTitle>
         <p className="text-sm text-muted-foreground">
-          Informe o dinheiro que está na gaveta agora. Sem caixa aberto não é possível vender nem
-          receber.
+          Abra o caixa para registrar vendas e recebimentos.
         </p>
       </CardHeader>
       <CardContent>
-        <form
-          className="space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (cents !== null) open.mutate();
+        <Dialog
+          open={openingDialog}
+          onOpenChange={(next) => {
+            if (open.isPending) return;
+            if (next) {
+              setOpening('');
+              open.reset();
+            }
+            setOpeningDialog(next);
           }}
         >
-          <Field label="Valor inicial (R$) *" htmlFor="opening">
-            <Input
-              id="opening"
-              inputMode="decimal"
-              placeholder="0,00"
-              value={opening}
-              onChange={(e) => setOpening(e.target.value)}
-              autoFocus
-            />
-          </Field>
-          <ErrorNotice error={open.error} />
-          <Button type="submit" disabled={cents === null || open.isPending}>
-            Abrir caixa
-          </Button>
-        </form>
+          <DialogTrigger asChild>
+            <Button>Abrir caixa</Button>
+          </DialogTrigger>
+          <DialogContent
+            title="Abrir caixa"
+            description="Informe quanto dinheiro está na gaveta agora."
+            closeDisabled={open.isPending}
+          >
+            <form
+              className="space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (cents !== null && !open.isPending) open.mutate();
+              }}
+            >
+              <Field label="Valor inicial (R$) *" htmlFor="opening">
+                <Input
+                  id="opening"
+                  inputMode="decimal"
+                  placeholder="0,00"
+                  value={opening}
+                  onChange={(e) => setOpening(e.target.value)}
+                  autoFocus
+                />
+              </Field>
+              <ErrorNotice error={open.error} />
+              <div className="flex justify-end gap-2">
+                <DialogClose asChild>
+                  <Button variant="ghost" disabled={open.isPending}>
+                    Cancelar
+                  </Button>
+                </DialogClose>
+                <Button type="submit" disabled={cents === null || open.isPending}>
+                  {open.isPending ? 'Abrindo…' : 'Confirmar abertura'}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
       </CardContent>
     </Card>
   );

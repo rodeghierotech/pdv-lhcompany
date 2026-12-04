@@ -32,41 +32,63 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle>PDV · {STORE_NAME}</CardTitle>
-          <p className="text-sm text-muted-foreground">Entre com sua conta para continuar.</p>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={onSubmit} className="space-y-4">
-            <Field label="E-mail" htmlFor="email">
-              <Input
-                id="email"
-                type="email"
-                autoComplete="username"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+    <div className="grid min-h-svh lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+      <div className="hidden flex-col items-center justify-center gap-6 bg-primary p-10 text-primary-foreground lg:flex">
+        <img
+          src="/lh-monograma.png"
+          alt=""
+          className="size-32 rounded-3xl"
+          width={128}
+          height={128}
+        />
+        <p className="text-2xl font-semibold tracking-[0.12em] uppercase">{STORE_NAME}</p>
+      </div>
+      <div className="flex items-center justify-center px-4 py-8">
+        <Card className="w-full max-w-md">
+          <CardHeader>
+            <div className="mb-3 flex items-center gap-3 lg:hidden">
+              <img
+                src="/lh-monograma.png"
+                alt=""
+                className="size-11 rounded-lg border"
+                width={44}
+                height={44}
               />
-            </Field>
-            <Field label="Senha" htmlFor="password">
-              <Input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </Field>
-            <ErrorNotice error={error} />
-            <Button type="submit" className="w-full" disabled={busy}>
-              {busy ? 'Entrando…' : 'Entrar'}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+              <span className="text-sm font-semibold">{STORE_NAME}</span>
+            </div>
+            <CardTitle className="text-xl">Entrar no PDV</CardTitle>
+            <p className="text-sm text-muted-foreground">Entre com sua conta para continuar.</p>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={onSubmit} className="space-y-4">
+              <Field label="E-mail" htmlFor="email">
+                <Input
+                  id="email"
+                  type="email"
+                  autoComplete="username"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </Field>
+              <Field label="Senha" htmlFor="password">
+                <Input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </Field>
+              <ErrorNotice error={error} />
+              <Button type="submit" className="w-full" disabled={busy}>
+                {busy ? 'Entrando…' : 'Entrar'}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

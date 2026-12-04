@@ -25,7 +25,10 @@ Legenda: ✅ implementado e verificado · 🟡 parcial · ⬜ não iniciado · �
 - [x] Login, JWT HS256 (8 h), papéis `admin`/`gerente`/`vendedor`, permissões em `packages/shared`
 - [x] Navegação mobile com barra inferior para os atalhos operacionais e menu Mais para as demais rotas autorizadas. Alteração disponível no ambiente de desenvolvimento.
 - [x] Navegação desktop com sidebar fixa, atalhos agrupados por função e status operacionais no cabeçalho. Alteração disponível no ambiente de desenvolvimento.
+- [x] Identidade visual da LH Company no tema do PDV, no login, na navegação e nos ícones da PWA.
 - [x] Fluxo de venda em três etapas (Carrinho, Cliente e Pagamento) no desktop e no mobile.
+- [x] Modais de cadastro rápido de cliente e desconto geral na tela Vender.
+- [x] Modais para cadastro de produtos, abertura de caixa, edição de limites, pendências e confirmações de integração e estoque.
 - [x] Usuário recarregado do banco a cada requisição (desativação vale imediatamente)
 - [x] Hash scrypt, resposta uniforme p/ credencial inválida, rate limit no login
 - [x] Erros centralizados, logs estruturados (pino) com redação de `Authorization`

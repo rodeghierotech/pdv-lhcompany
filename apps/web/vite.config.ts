@@ -10,14 +10,14 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg'],
+      includeAssets: ['lh-monograma.png', 'icon-192.png', 'icon-512.png'],
       manifest: {
         name: 'PDV LH Company',
         short_name: 'PDV',
         description: 'Ponto de venda com funcionamento offline',
         lang: 'pt-BR',
-        theme_color: '#18181b',
-        background_color: '#fafafa',
+        theme_color: '#335288',
+        background_color: '#f5f7fb',
         display: 'standalone',
         start_url: '/',
         icons: [

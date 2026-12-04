@@ -29,25 +29,25 @@
 
 :root {
   --radius: 0.5rem;
-  --background: oklch(0.985 0 0);
-  --foreground: oklch(0.21 0.006 285);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.006 285);
-  --primary: oklch(0.21 0.006 285);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.967 0.001 286);
-  --secondary-foreground: oklch(0.21 0.006 285);
-  --muted: oklch(0.967 0.001 286);
-  --muted-foreground: oklch(0.45 0.015 286);
-  --accent: oklch(0.967 0.001 286);
-  --accent-foreground: oklch(0.21 0.006 285);
+  --background: #f5f7fb;
+  --foreground: #17253b;
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --primary: #335288;
+  --primary-foreground: #ffffff;
+  --secondary: #eaf0f8;
+  --secondary-foreground: #263f6b;
+  --muted: #edf1f7;
+  --muted-foreground: #526178;
+  --accent: #e7eef9;
+  --accent-foreground: #263f6b;
   --destructive: oklch(0.55 0.22 27);
   --destructive-foreground: oklch(0.985 0 0);
   --success: oklch(0.52 0.14 150);
   --warning: oklch(0.46 0.095 65);
-  --border: oklch(0.91 0.004 286);
-  --input: oklch(0.88 0.004 286);
-  --ring: oklch(0.55 0.02 286);
+  --border: #d9e2ef;
+  --input: #bdcadc;
+  --ring: #335288;
 }
 
 @layer base {

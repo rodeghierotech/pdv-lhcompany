@@ -20,8 +20,9 @@ import type {
 import { CustomerPicker } from '@/components/CustomerPicker';
 import { ErrorNotice } from '@/components/shared';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Badge, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/display';
-import { Input, Select } from '@/components/ui/form';
+import { Field, Input, Select } from '@/components/ui/form';
 import { useAuth } from '@/hooks/useAuth';
 import { useCashSession } from '@/hooks/useCashSession';
 import { SyncBadge } from '@/components/SyncBadge';
@@ -124,6 +125,75 @@ function DiscountInput({
 const variantLabel = (l: Pick<CartLine, 'size' | 'color'>) =>
   [l.size, l.color].filter(Boolean).join(' · ');
 
+function SaleDiscountDialog({
+  currentBasisPoints,
+  maxBasisPoints,
+  disabled,
+  onApply,
+}: {
+  currentBasisPoints: number;
+  maxBasisPoints: number;
+  disabled: boolean;
+  onApply: (basisPoints: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState('');
+  const percent = Number(draft.replace(',', '.'));
+  const valid = draft.trim() !== '' && Number.isFinite(percent) && percent >= 0 && percent <= 100;
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setDraft(String(currentBasisPoints / 100).replace('.', ','));
+        setOpen(next);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm" disabled={disabled}>
+          Desconto geral
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        title="Desconto geral"
+        description="Aplica o percentual a todos os itens do carrinho."
+      >
+        <form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!valid) return;
+            onApply(Math.round(percent * 100));
+            setOpen(false);
+          }}
+        >
+          <Field
+            label="Desconto (%)"
+            htmlFor="discount-all"
+            hint={`Limite do perfil: ${String(maxBasisPoints / 100).replace('.', ',')}%.`}
+          >
+            <Input
+              id="discount-all"
+              inputMode="decimal"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              autoFocus
+            />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <DialogClose asChild>
+              <Button variant="ghost">Cancelar</Button>
+            </DialogClose>
+            <Button type="submit" disabled={!valid}>
+              Aplicar desconto
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function PosPage() {
   const { user } = useAuth();
   const cash = useCashSession();
@@ -144,7 +214,6 @@ export function PosPage() {
   const [lines, dispatch] = useReducer(cartReducer, [] as CartLine[]);
   const [customer, setCustomer] = useState<CustomerDTO | null>(null);
   const [rows, setRows] = useState<PayRow[]>([]);
-  const [discountAll, setDiscountAll] = useState('');
   const [lastSale, setLastSale] = useState<{ sale: SaleDTO; changeCents: number } | null>(null);
   const [lastOffline, setLastOffline] = useState<{
     op: LocalOperation;
@@ -336,7 +405,6 @@ export function PosPage() {
       dispatch({ type: 'clear' });
       setRows([]);
       setCustomer(null);
-      setDiscountAll('');
       setDueDate('');
       setStep('cart');
       idempotencyKey.current = newOperationKey();
@@ -761,33 +829,12 @@ export function PosPage() {
               </dl>
 
               {maxDiscountBp > 0 && lines.length > 0 && (
-                <div className="flex items-end gap-2">
-                  <div className="flex-1">
-                    <label htmlFor="discount-all" className="text-xs text-muted-foreground">
-                      Desconto em todos os itens (%) — máx. {maxDiscountBp / 100}%
-                    </label>
-                    <Input
-                      id="discount-all"
-                      inputMode="decimal"
-                      placeholder="0"
-                      className="h-9"
-                      value={discountAll}
-                      onChange={(e) => setDiscountAll(e.target.value)}
-                    />
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      const pct = Number(discountAll.replace(',', '.'));
-                      if (Number.isFinite(pct) && pct >= 0 && pct <= 100) {
-                        dispatch({ type: 'setDiscountAll', basisPoints: Math.round(pct * 100) });
-                      }
-                    }}
-                  >
-                    Aplicar
-                  </Button>
-                </div>
+                <SaleDiscountDialog
+                  currentBasisPoints={discountBp}
+                  maxBasisPoints={maxDiscountBp}
+                  disabled={sale.isPending}
+                  onApply={(basisPoints) => dispatch({ type: 'setDiscountAll', basisPoints })}
+                />
               )}
               {discountError && (
                 <p role="alert" className="text-sm text-destructive">

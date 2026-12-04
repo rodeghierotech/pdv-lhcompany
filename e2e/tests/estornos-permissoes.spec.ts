@@ -44,8 +44,10 @@ test('devolução e cancelamento movimentam o caixa por compensação; vendedor 
 
   await loginAs(page, ADMIN_EMAIL, ADMIN_PASSWORD);
   await page.goto('/caixa');
-  await page.getByLabel('Valor inicial (R$) *').fill('0');
   await page.getByRole('button', { name: 'Abrir caixa' }).click();
+  const openCash = page.getByRole('dialog', { name: 'Abrir caixa' });
+  await openCash.getByLabel('Valor inicial (R$) *').fill('0');
+  await openCash.getByRole('button', { name: 'Confirmar abertura' }).click();
   await expect(page.getByTestId('expected-cash')).toContainText(BRL('0,00'));
 
   // Venda de 3 un. (R$ 90,00) em dinheiro.
@@ -94,8 +96,9 @@ test('devolução e cancelamento movimentam o caixa por compensação; vendedor 
   await loginAs(page, vendedorEmail, vendedorPassword);
   await expect(page.getByRole('link', { name: 'Configurações' })).toHaveCount(0);
   await page.goto('/caixa');
-  await page.getByLabel('Valor inicial (R$) *').fill('10,00');
   await page.getByRole('button', { name: 'Abrir caixa' }).click();
+  await openCash.getByLabel('Valor inicial (R$) *').fill('10,00');
+  await openCash.getByRole('button', { name: 'Confirmar abertura' }).click();
   await expect(page.getByTestId('expected-cash')).toContainText(BRL('10,00'));
   await expect(page.getByRole('button', { name: 'Sangria' })).toHaveCount(0);
 

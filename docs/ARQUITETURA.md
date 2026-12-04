@@ -4,9 +4,13 @@ Base reutilizável da Rodeghiero Tech. Primeira implantação: LH Company. Sem m
 
 ## 1. Visão geral
 
+A identidade visual da LH Company usa tokens CSS e arquivos públicos do frontend para o monograma, o favicon e os ícones da PWA.
+
 O layout autenticado compartilha as rotas e permissões entre desktop e mobile. No desktop, a sidebar fixa concentra a navegação. No mobile, os atalhos de operação ficam na barra inferior e as demais rotas autorizadas ficam no menu Mais.
 
-A tela de venda mantém um único rascunho ao navegar entre Carrinho, Cliente e Pagamento. Somente a última etapa registra a venda pela API ou enfileira a operação offline conforme as regras existentes.
+A tela de venda mantém um único rascunho ao navegar entre Carrinho, Cliente e Pagamento. Os diálogos de cadastro rápido e desconto geral atualizam esse rascunho na etapa atual. Somente a última etapa registra a venda pela API ou enfileira a operação offline conforme as regras existentes.
+
+Diálogos de cadastro e ações de gestão reutilizam as mesmas rotas de API. O cadastro de produto usa o mesmo formulário no modal do catálogo e no endereço direto de cadastro.
 
 ```
  Navegador (PWA)          Vercel (arquitetura alvo)             Externo

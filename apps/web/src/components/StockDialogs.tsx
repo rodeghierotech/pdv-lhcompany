@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { parseBRLToCents } from '@pdv/shared';
 import type { Paginated, StockMovementDTO, VariantDTO } from '@pdv/shared';
 import { ErrorNotice, MoneyInput } from '@/components/shared';
+import { ConfirmAction } from '@/components/ConfirmAction';
 import { Button } from '@/components/ui/button';
 import { Badge, Table, Td, Th } from '@/components/ui/display';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -245,7 +246,7 @@ export function StockHistoryDialog({ variant, open, onOpenChange }: BaseProps) {
         description={variantLabel(variant)}
         className="max-w-2xl"
       >
-        <ErrorNotice error={movements.error ?? reverse.error} />
+        <ErrorNotice error={movements.error} />
         <Table>
           <thead>
             <tr>
@@ -277,22 +278,18 @@ export function StockHistoryDialog({ variant, open, onOpenChange }: BaseProps) {
                     (reversed.has(m.id) ? (
                       <span className="text-xs text-muted-foreground">Estornada</span>
                     ) : (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={reverse.isPending}
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              'Estornar esta movimentação? Será criada uma movimentação compensatória.',
-                            )
-                          ) {
-                            reverse.mutate(m);
-                          }
-                        }}
-                      >
-                        Estornar
-                      </Button>
+                      <ConfirmAction
+                        trigger={
+                          <Button variant="ghost" size="sm" disabled={reverse.isPending}>
+                            Estornar
+                          </Button>
+                        }
+                        title="Estornar movimentação"
+                        description="Será criada uma movimentação compensatória. A movimentação original permanece no histórico."
+                        confirmLabel="Confirmar estorno"
+                        destructive
+                        onConfirm={() => reverse.mutateAsync(m)}
+                      />
                     ))}
                 </Td>
               </tr>

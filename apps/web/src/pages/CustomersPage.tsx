@@ -8,7 +8,7 @@ import type { CustomerDTO, Paginated } from '@pdv/shared';
 import { ErrorNotice, PageHeader } from '@/components/shared';
 import { Button } from '@/components/ui/button';
 import { Badge, Card, Table, Td, Th } from '@/components/ui/display';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/form';
 import { useAuth } from '@/hooks/useAuth';
 import { api } from '@/lib/api';
@@ -65,12 +65,15 @@ export function CustomerFormDialog({
   });
 
   return (
-    <DialogContent title={customer ? 'Editar cliente' : 'Novo cliente'}>
+    <DialogContent
+      title={customer ? 'Editar cliente' : 'Novo cliente'}
+      closeDisabled={save.isPending}
+    >
       <form
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault();
-          if (name.trim().length >= 2 && !limitInvalid) save.mutate();
+          if (name.trim().length >= 2 && !limitInvalid && !save.isPending) save.mutate();
         }}
       >
         <Field label="Nome *" htmlFor="c-name">
@@ -107,8 +110,8 @@ export function CustomerFormDialog({
         )}
         <ErrorNotice error={save.error} />
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            Voltar
+          <Button type="button" variant="ghost" onClick={onClose} disabled={save.isPending}>
+            Cancelar
           </Button>
           <Button type="submit" disabled={name.trim().length < 2 || limitInvalid || save.isPending}>
             Salvar
@@ -141,9 +144,14 @@ export function CustomersPage() {
               <Link to="/fiado">Fiado em aberto</Link>
             </Button>
             {can('customer:write') && (
-              <Button onClick={() => setCreating(true)}>
-                <Plus /> Novo cliente
-              </Button>
+              <Dialog open={creating} onOpenChange={setCreating}>
+                <DialogTrigger asChild>
+                  <Button>
+                    <Plus /> Novo cliente
+                  </Button>
+                </DialogTrigger>
+                {creating && <CustomerFormDialog onClose={() => setCreating(false)} />}
+              </Dialog>
             )}
           </>
         }
@@ -235,9 +243,6 @@ export function CustomersPage() {
           </div>
         </div>
       )}
-      <Dialog open={creating} onOpenChange={setCreating}>
-        {creating && <CustomerFormDialog onClose={() => setCreating(false)} />}
-      </Dialog>
     </>
   );
 }
