@@ -9,6 +9,7 @@ import {
   variantUpdateSchema,
 } from '@pdv/shared';
 import { parse } from '../../shared/validate.js';
+import { logDatabaseReads } from '../../shared/database-observability.js';
 import {
   addVariant,
   createCategory,
@@ -35,7 +36,9 @@ export const catalogRoutes: FastifyPluginAsync<{ pool: pg.Pool }> = async (app, 
   });
 
   app.get('/products', read, async (request) =>
-    listProducts(pool, parse(productListQuerySchema, request.query)),
+    logDatabaseReads(request, (observe) =>
+      listProducts(pool, parse(productListQuerySchema, request.query), observe),
+    ),
   );
 
   app.get('/products/:id', read, async (request) => {

@@ -11,8 +11,15 @@ import type {
   VariantDTO,
   VariantUpdateInput,
 } from '@pdv/shared';
-import { lockKey, many, maybeOne, one, withTransaction } from '../../db/pool.js';
-import type { Db } from '../../db/pool.js';
+import {
+  lockKey,
+  many,
+  maybeOne,
+  measureDatabaseRead,
+  one,
+  withTransaction,
+} from '../../db/pool.js';
+import type { Db, ObserveDatabaseTiming } from '../../db/pool.js';
 import { AppError, errors, PG, pgConstraint, pgErrorCode } from '../../shared/errors.js';
 import { escapeLike } from '../../shared/validate.js';
 import { recordAudit } from '../audit/service.js';
@@ -155,6 +162,7 @@ export async function getProduct(db: Db, id: string): Promise<ProductDTO> {
 export async function listProducts(
   pool: pg.Pool,
   query: ProductListQuery,
+  observe?: ObserveDatabaseTiming,
 ): Promise<Paginated<ProductDTO>> {
   const where: string[] = [];
   const params: unknown[] = [];
@@ -177,21 +185,42 @@ export async function listProducts(
   const whereSql = where.length ? `where ${where.join(' and ')}` : '';
 
   const total = Number(
-    (await one<{ count: string }>(pool, `select count(*) from products p ${whereSql}`, params))
-      .count,
+    (
+      await measureDatabaseRead(
+        pool,
+        'catalog.count',
+        (db) => one<{ count: string }>(db, `select count(*) from products p ${whereSql}`, params),
+        observe,
+      )
+    ).count,
   );
 
   const limit = add(query.pageSize);
   const offset = add((query.page - 1) * query.pageSize);
-  const rows = await many<ProductRow>(
+  const rows = await measureDatabaseRead(
     pool,
-    `${PRODUCT_SELECT} ${whereSql} order by lower(p.name), p.id limit ${limit} offset ${offset}`,
-    params,
+    'catalog.page',
+    (db) =>
+      many<ProductRow>(
+        db,
+        `${PRODUCT_SELECT} ${whereSql} order by lower(p.name), p.id limit ${limit} offset ${offset}`,
+        params,
+      ),
+    observe,
   );
-  const variants = await loadVariants(
-    pool,
-    rows.map((r) => r.id),
-  );
+  const variants =
+    rows.length > 0
+      ? await measureDatabaseRead(
+          pool,
+          'catalog.variants',
+          (db) =>
+            loadVariants(
+              db,
+              rows.map((r) => r.id),
+            ),
+          observe,
+        )
+      : new Map<string, VariantRow[]>();
   return {
     items: rows.map((r) => productDTO(r, variants.get(r.id) ?? [])),
     page: query.page,
@@ -404,21 +433,26 @@ export async function updateVariant(
 export async function searchSellableVariants(
   pool: pg.Pool,
   q: string,
+  observe?: ObserveDatabaseTiming,
 ): Promise<SellableVariantDTO[]> {
   const like = `%${escapeLike(q)}%`;
-  const rows = await many<{
-    variant_id: string;
-    product_id: string;
-    product_name: string;
-    sku: string;
-    barcode: string | null;
-    size: string | null;
-    color: string | null;
-    price_cents: number;
-    stock: number;
-  }>(
+  const rows = await measureDatabaseRead(
     pool,
-    `select v.id as variant_id, p.id as product_id, p.name as product_name, v.sku, v.barcode,
+    'catalog.pos-search',
+    (db) =>
+      many<{
+        variant_id: string;
+        product_id: string;
+        product_name: string;
+        sku: string;
+        barcode: string | null;
+        size: string | null;
+        color: string | null;
+        price_cents: number;
+        stock: number;
+      }>(
+        db,
+        `select v.id as variant_id, p.id as product_id, p.name as product_name, v.sku, v.barcode,
             v.size, v.color, v.price_cents, coalesce(s.quantity, 0)::int as stock
      from product_variants v
      join products p on p.id = v.product_id
@@ -430,7 +464,9 @@ export async function searchSellableVariants(
      order by (coalesce(v.barcode = $1, false) or lower(v.sku) = lower($1)) desc,
               lower(p.name), v.sku
      limit 20`,
-    [q, like],
+        [q, like],
+      ),
+    observe,
   );
   return rows.map((r) => ({
     variantId: r.variant_id,

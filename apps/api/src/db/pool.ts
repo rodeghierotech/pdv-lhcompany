@@ -2,6 +2,47 @@ import pg from 'pg';
 import { supabaseRootCa } from './supabase-root-ca.js';
 
 export type Db = pg.Pool | pg.PoolClient;
+export type DatabaseTiming = {
+  operation: string;
+  poolWaitMs: number;
+  queryMs: number | null;
+  outcome: 'ok' | 'error';
+};
+export type ObserveDatabaseTiming = (timing: DatabaseTiming) => void;
+
+export async function measureDatabaseRead<T>(
+  pool: pg.Pool,
+  operation: string,
+  read: (db: Db) => Promise<T>,
+  observe?: ObserveDatabaseTiming,
+): Promise<T> {
+  if (!observe) return read(pool);
+
+  const started = performance.now();
+  let client: pg.PoolClient | undefined;
+  let acquired: number | undefined;
+  let outcome: DatabaseTiming['outcome'] = 'error';
+  let releaseError: Error | true | undefined;
+  try {
+    client = await pool.connect();
+    acquired = performance.now();
+    const result = await read(client);
+    outcome = 'ok';
+    return result;
+  } catch (error) {
+    releaseError = error instanceof Error ? error : true;
+    throw error;
+  } finally {
+    const ended = performance.now();
+    client?.release(releaseError);
+    observe({
+      operation,
+      poolWaitMs: Math.round((acquired ?? ended) - started),
+      queryMs: acquired === undefined ? null : Math.round(ended - acquired),
+      outcome,
+    });
+  }
+}
 
 function connectionOptions(connectionString: string): pg.PoolConfig {
   if (!URL.canParse(connectionString)) return { connectionString };

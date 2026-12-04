@@ -1,0 +1,35 @@
+name: Monitor do PDV
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      PDV_WEB_URL: https://pdv-lhcompany.vercel.app
+      PDV_API_URL: https://pdv-lhcompany-api.vercel.app
+      PDV_MONITOR_EMAIL: ${{ secrets.PDV_MONITOR_EMAIL }}
+      PDV_MONITOR_PASSWORD: ${{ secrets.PDV_MONITOR_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Checar disponibilidade e latência
+        run: |
+          set -o pipefail
+          node scripts/check-deployment.mjs | tee pdv-monitor.json
+      - name: Guardar resultado da sonda
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdv-monitor
+          path: pdv-monitor.json
+          retention-days: 14

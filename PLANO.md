@@ -177,6 +177,9 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Ve
 - [ ] Confirmar o login na PWA com uma conta real de produção.
 - [ ] Validar o ciclo agendado com uma loja real de teste da Nuvemshop.
 - [ ] Medir p95 de venda, busca e sincronização em homologação.
+- [x] Medição local de catálogo com 5.000 produtos, 10.000 variantes, uma conexão e seis chamadas concorrentes. Em 30 amostras por operação, p95 de 137 ms na listagem e 110 ms na busca. Espera pelo pool (p95 de 119 ms e 82 ms) e consulta (18 ms e 29 ms) foram medidas separadamente. Resultado do serviço local com dados sintéticos.
+- [x] Instrumentar espera pela conexão e duração SQL nas leituras de saúde, catálogo e busca. Adicionar workflow de disponibilidade e latência com histórico de 14 dias.
+- [ ] Confirmar execução do monitor na branch padrão, configurar conta dedicada para a sonda autenticada e validar a entrega dos alertas.
 - [x] CI configurado para verificar as permissões da Data API no PostgreSQL descartável e executar o E2E com uma conexão por processo.
 - [ ] Validar monitoramento de disponibilidade e atraso nas filas, restaurar backup em banco isolado e registrar o resultado.
 

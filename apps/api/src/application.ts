@@ -21,6 +21,8 @@ import { registerNuvemshopCron } from './modules/nuvemshop/cron.js';
 import { nuvemshopRoutes } from './modules/nuvemshop/routes.js';
 import { settingsRoutes } from './modules/settings/routes.js';
 import { AppError } from './shared/errors.js';
+import { measureDatabaseRead } from './db/pool.js';
+import { logDatabaseReads } from './shared/database-observability.js';
 
 export interface BuildOptions {
   env: Env;
@@ -112,9 +114,11 @@ export async function registerApp(
   await app.register(rateLimit, { global: false });
   await app.register(authPlugin, { env, pool });
 
-  app.get('/health', async (_req, reply) => {
+  app.get('/health', async (request, reply) => {
     try {
-      await pool.query('select 1');
+      await logDatabaseReads(request, (observe) =>
+        measureDatabaseRead(pool, 'health.read', (db) => db.query('select 1'), observe),
+      );
       return { status: 'ok' };
     } catch (err) {
       app.log.error({ err }, 'health check falhou');

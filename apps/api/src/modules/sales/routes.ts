@@ -10,6 +10,7 @@ import {
   variantSearchQuerySchema,
 } from '@pdv/shared';
 import { parse } from '../../shared/validate.js';
+import { logDatabaseReads } from '../../shared/database-observability.js';
 import { searchSellableVariants } from '../catalog/service.js';
 import {
   cancelSale,
@@ -30,7 +31,9 @@ export const salesRoutes: FastifyPluginAsync<{ pool: pg.Pool }> = async (app, { 
 
   app.get('/pos/variants', create, async (request) => {
     const { q } = parse(variantSearchQuerySchema, request.query);
-    return { items: await searchSellableVariants(pool, q) };
+    return {
+      items: await logDatabaseReads(request, (observe) => searchSellableVariants(pool, q, observe)),
+    };
   });
 
   app.post('/sales', create, async (request, reply) => {

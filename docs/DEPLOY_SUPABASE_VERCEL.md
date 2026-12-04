@@ -51,4 +51,10 @@ Se uma função for interrompida depois de reservar eventos, outro ciclo pode re
 
 - Teste `/health`, login, venda e baixa de estoque, recarga offline, sincronização e retomada após perda da resposta de uma venda gravada.
 - Use uma loja Nuvemshop de teste para validar OAuth, webhooks, ciclo agendado e alertas para filas atrasadas. Meça latência da API, inicialização da função e tempo do ciclo com carga representativa.
+
+## Monitoramento e diagnóstico
+
+- O workflow Monitor do PDV roda a cada 15 minutos quando está na branch padrão. Verifica o login público e o `/health`. Com os secrets `PDV_MONITOR_EMAIL` e `PDV_MONITOR_PASSWORD`, também verifica autenticação, catálogo e busca do PDV com uma conta dedicada autorizada. Uma falha HTTP, resposta incompatível ou duração acima de 3 segundos falha o job. Habilite as notificações de falhas do Actions para os responsáveis e confirme a entrega com uma falha controlada.
+- Os relatórios da sonda ficam no Actions por 14 dias. A retenção dos logs completos da função depende do plano da Vercel. Para incidentes, correlacione horário, rota, `reqId`, deploy e eventos `database.read`. Esses eventos incluem `poolWaitMs` e `queryMs` para saúde, listagem e busca do PDV.
+- Rode `node scripts/check-deployment.mjs` com `PDV_WEB_URL` e `PDV_API_URL` apontando para a homologação antes de promover. Use o cenário de caixa, venda e baixa de estoque em um banco descartável. Em homologação com catálogo representativo, repita solicitações concorrentes e compare p95 da resposta, fila do pool e duração SQL antes de alterar o tamanho do pool.
 - Restaure um backup em banco isolado e valide vendas, pagamentos e estoque. Para rollback da aplicação, pause o cron quando necessário e promova o deploy anterior somente se ele for compatível com o schema atual. Corrija migrations aplicadas com uma nova migration.
