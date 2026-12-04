@@ -399,11 +399,11 @@ export function PosPage() {
   const setSingleRow = (method: PaymentMethod) => setRows([newRow(method, totals.totalCents)]);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="mx-auto max-w-3xl space-y-4 lg:grid lg:max-w-none lg:grid-cols-[minmax(0,1fr)_15rem] lg:items-start lg:gap-4 lg:space-y-0 xl:grid-cols-[minmax(0,1fr)_18rem]">
       {!cashOpen && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm"
+          className="flex items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm lg:col-span-2"
         >
           <span>Caixa fechado: abra o caixa para registrar vendas.</span>
           <Button size="sm" asChild>
@@ -415,7 +415,7 @@ export function PosPage() {
         <div
           role="status"
           data-testid="offline-sale-banner"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4 lg:col-span-2"
         >
           <div>
             <p className="flex items-center gap-2 font-semibold">
@@ -442,7 +442,7 @@ export function PosPage() {
       {lastSale && (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/40 bg-success/10 p-4"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/40 bg-success/10 p-4 lg:col-span-2"
         >
           <div className="flex items-center gap-3">
             <CheckCircle2 className="size-6 text-success" />
@@ -467,7 +467,7 @@ export function PosPage() {
         </div>
       )}
 
-      <nav aria-label="Etapas da venda">
+      <nav aria-label="Etapas da venda" className="lg:col-span-2">
         <ol className="grid grid-cols-3 gap-1 rounded-xl border bg-card p-1 sm:gap-2">
           {saleSteps.map(({ id, label }, index) => (
             <li key={id}>
@@ -654,8 +654,8 @@ export function PosPage() {
               )}
             </CardContent>
           </Card>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 lg:justify-end lg:border-0 lg:bg-transparent lg:p-0">
+            <div className="lg:hidden">
               <p className="text-xs text-muted-foreground">Total do carrinho</p>
               <p className="text-lg font-semibold tabular-nums">{formatBRL(totals.totalCents)}</p>
             </div>
@@ -726,8 +726,8 @@ export function PosPage() {
               <CardTitle>Pagamento</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
-                <span className="text-sm">{customer?.name ?? 'Venda sem cliente'}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3 lg:justify-end">
+                <span className="text-sm lg:hidden">{customer?.name ?? 'Venda sem cliente'}</span>
                 <Button
                   variant="ghost"
                   size="sm"
@@ -737,7 +737,7 @@ export function PosPage() {
                   {customer ? 'Editar cliente' : 'Adicionar cliente'}
                 </Button>
               </div>
-              <dl className="space-y-1 text-sm">
+              <dl className="space-y-1 text-sm lg:hidden">
                 <div className="flex justify-between">
                   <dt className="text-muted-foreground">Subtotal</dt>
                   <dd className="tabular-nums">{formatBRL(totals.subtotalCents)}</dd>
@@ -966,6 +966,69 @@ export function PosPage() {
           </Button>
         </section>
       )}
+      <aside
+        aria-label="Resumo da venda"
+        className={online ? 'hidden lg:sticky lg:top-20 lg:block' : 'hidden lg:block'}
+      >
+        <Card>
+          <CardHeader className="border-b">
+            <CardTitle>Resumo da venda</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 pt-4 sm:pt-4">
+            {lines.length > 0 ? (
+              <ul className="max-h-56 divide-y overflow-y-auto overscroll-contain">
+                {lines.map((line) => (
+                  <li
+                    key={line.variantId}
+                    className="flex items-start gap-2 py-2 text-sm first:pt-0 last:pb-0"
+                  >
+                    <span className="shrink-0 tabular-nums text-muted-foreground">
+                      {line.quantity}×
+                    </span>
+                    <div className="min-w-0 flex-1 wrap-break-word">
+                      <p>{line.productName}</p>
+                      {variantLabel(line) && (
+                        <p className="text-xs text-muted-foreground">{variantLabel(line)}</p>
+                      )}
+                    </div>
+                    <span className="shrink-0 tabular-nums">
+                      {formatBRL(line.quantity * line.unitPriceCents - line.discountCents)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">Nenhum item no carrinho.</p>
+            )}
+            <div className="border-t pt-3">
+              <p className="text-xs text-muted-foreground">Cliente</p>
+              <p className="mt-1 wrap-break-word text-sm font-medium">
+                {customer?.name ?? 'Sem cliente'}
+              </p>
+            </div>
+            <dl className="space-y-2 border-t pt-3 text-sm">
+              {totals.discountCents > 0 && (
+                <>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-muted-foreground">Subtotal</dt>
+                    <dd className="tabular-nums">{formatBRL(totals.subtotalCents)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-muted-foreground">Desconto</dt>
+                    <dd className="tabular-nums text-destructive">
+                      − {formatBRL(totals.discountCents)}
+                    </dd>
+                  </div>
+                </>
+              )}
+              <div className="flex items-baseline justify-between gap-2 font-semibold">
+                <dt>Total</dt>
+                <dd className="text-lg tabular-nums">{formatBRL(totals.totalCents)}</dd>
+              </div>
+            </dl>
+          </CardContent>
+        </Card>
+      </aside>
     </div>
   );
 }

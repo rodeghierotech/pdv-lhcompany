@@ -36,7 +36,10 @@ test('caixa → venda à vista → fiado parcial → recebimento posterior → s
   await page.goto('/vender');
   await page.getByLabel('Buscar produto').fill(sku);
   await page.getByLabel('Buscar produto').press('Enter');
+  const summary = page.getByRole('complementary', { name: 'Resumo da venda' });
+  await expect(summary).toContainText(BRL('50,00'));
   await continueWithoutCustomer(page);
+  await expect(summary).toBeVisible();
   await expect(page.getByTestId('total')).toContainText(BRL('50,00'));
   await page.getByRole('button', { name: 'Dinheiro', exact: true }).click();
   await page.getByRole('button', { name: /Finalizar venda/ }).click();
@@ -44,6 +47,7 @@ test('caixa → venda à vista → fiado parcial → recebimento posterior → s
 
   // Venda 2: 2 un. (R$ 100,00), só R$ 40,00 em PIX → parcial; cliente obrigatório.
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(summary).toBeHidden();
   await page.getByLabel('Buscar produto').fill(sku);
   await page.getByLabel('Buscar produto').press('Enter');
   await page.getByLabel(`Aumentar ${sku}`).click();
