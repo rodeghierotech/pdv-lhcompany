@@ -6,15 +6,18 @@ import {
   Ellipsis,
   HandCoins,
   LogOut,
+  Moon,
   Package,
   Receipt,
   Settings,
   ShoppingCart,
+  Sun,
   Users,
   Plug,
   RefreshCw,
   WifiOff,
 } from 'lucide-react';
+import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Badge } from '@/components/ui/display';
 import { Button } from '@/components/ui/button';
@@ -23,6 +26,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useCashSession } from '@/hooks/useCashSession';
 import { useOffline } from '@/hooks/useOffline';
 import { syncNow } from '@/lib/offline/sync';
+import { saveTheme } from '@/lib/theme';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 
@@ -33,25 +37,27 @@ const sales = { to: '/vendas', label: 'Vendas', icon: Receipt };
 const register = { to: '/caixa', label: 'Caixa', icon: Banknote };
 const products = { to: '/produtos', label: 'Produtos', icon: Package };
 const mobileNav = [sales, register, sell, products];
-const nav = [
-  sales,
-  register,
+const inventoryAndCustomers = [
   products,
   { to: '/clientes', label: 'Clientes', icon: Users },
   { to: '/fiado', label: 'Fiado', icon: HandCoins },
   { to: '/estoque-baixo', label: 'Estoque baixo', icon: AlertTriangle },
 ];
+const nav = [sales, register, ...inventoryAndCustomers];
 const mobileItem =
   'flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg text-xs font-medium text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring';
 
-function DeveloperCredit() {
+function DeveloperCredit({ sidebar = false }: { sidebar?: boolean }) {
   return (
     <a
       href="https://www.instagram.com/rodeghierotech/"
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Desenvolvido por Rodeghiero Tech. Abrir Instagram em nova aba"
-      className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-neutral-900 transition-colors hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      className={cn(
+        'inline-flex min-h-11 max-w-full items-center gap-2 rounded-lg px-3 py-1.5 text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        !sidebar && 'border bg-card',
+      )}
     >
       <img
         src="/rodeghiero-tech.png"
@@ -61,7 +67,7 @@ function DeveloperCredit() {
         className="h-auto w-8 shrink-0 drop-shadow-[0_0_1px_#525252]"
       />
       <span className="grid gap-0.5">
-        <span className="text-[11px] leading-none text-neutral-600">Desenvolvido por</span>
+        <span className="text-[11px] leading-none text-muted-foreground">Desenvolvido por</span>
         <span className="text-xs leading-tight font-medium">Rodeghiero Tech</span>
       </span>
     </a>
@@ -69,6 +75,7 @@ function DeveloperCredit() {
 }
 
 export function Layout() {
+  const [darkMode, setDarkMode] = useState(() => document.documentElement.dataset.theme === 'dark');
   const { pathname } = useLocation();
   const { user, logout, can } = useAuth();
   const { online, pending, conflicts, grantValid } = useOffline();
@@ -87,11 +94,26 @@ export function Layout() {
     { label: 'Gestão', items: management },
   ];
   const desktopGroups = [
-    { label: 'Operação', items: nav },
-    { label: 'Gestão', items: management },
+    { label: 'Operação', items: [sell, sales, register] },
+    { label: 'Gestão', items: [...reports, ...inventoryAndCustomers] },
+    { label: 'Configuração', items: settings },
   ];
   const activeSection = navigation.find(
     ({ to }) => pathname === to || pathname.startsWith(`${to}/`),
+  );
+  const ThemeIcon = darkMode ? Sun : Moon;
+  const themeToggle = (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="min-h-11 w-full justify-start text-muted-foreground"
+      onClick={() => {
+        saveTheme(darkMode ? 'light' : 'dark');
+        setDarkMode(!darkMode);
+      }}
+    >
+      <ThemeIcon aria-hidden="true" /> {darkMode ? 'Modo claro' : 'Modo escuro'}
+    </Button>
   );
 
   // Sair com vendas ainda não confirmadas: sem conexão é bloqueado; com conexão, envia antes.
@@ -110,7 +132,7 @@ export function Layout() {
 
   return (
     <div className="min-h-screen [--desktop-nav-width:14rem] [--mobile-nav-height:4rem] lg:pl-[var(--desktop-nav-width)]">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[var(--desktop-nav-width)] flex-col border-r bg-card lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[var(--desktop-nav-width)] flex-col border-r bg-card text-card-foreground lg:flex">
         <div className="flex min-h-16 shrink-0 items-center gap-2.5 border-b px-4">
           <img
             src="/lh-monograma.png"
@@ -119,30 +141,31 @@ export function Layout() {
             width={36}
             height={36}
           />
-          <span className="text-sm font-semibold text-primary">{STORE_NAME}</span>
+          <span className="font-serif text-base leading-tight font-semibold text-primary">
+            {STORE_NAME}
+          </span>
         </div>
-        <nav aria-label="Principal" className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
-          <NavLink
-            to={sell.to}
-            className="flex min-h-11 items-center gap-3 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 aria-[current=page]:ring-2 aria-[current=page]:ring-ring aria-[current=page]:ring-offset-2"
-          >
-            <ShoppingCart aria-hidden="true" className="size-4 shrink-0" />
-            Vender
-          </NavLink>
+        <nav aria-label="Principal" className="min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-4">
           {desktopGroups
             .filter(({ items }) => items.length > 0)
             .map(({ label, items }) => (
-              <section key={label} aria-label={label} className="mt-5">
-                <h3 className="mb-1 px-3 text-xs font-medium text-muted-foreground">{label}</h3>
+              <section key={label} aria-label={label}>
+                <h3 className="mb-2 px-2 text-[11px] font-medium tracking-widest text-muted-foreground uppercase">
+                  {label}
+                </h3>
                 <ul className="grid gap-0.5">
                   {items.map(({ to, label: itemLabel, icon: Icon }) => (
                     <li key={to}>
                       <NavLink
                         to={to}
-                        className="flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground pointer-coarse:min-h-11"
+                        className="group flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground pointer-coarse:min-h-11"
                       >
                         <Icon aria-hidden="true" className="size-4 shrink-0" />
-                        {itemLabel}
+                        <span className="flex-1">{itemLabel}</span>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0 opacity-0 group-hover:opacity-100 group-aria-[current=page]:opacity-100"
+                        />
                       </NavLink>
                     </li>
                   ))}
@@ -150,20 +173,29 @@ export function Layout() {
               </section>
             ))}
         </nav>
-        <div className="shrink-0 border-t p-3">
-          <p className="wrap-break-word px-3 text-sm font-medium">{user?.name}</p>
-          <p className="px-3 text-xs text-muted-foreground capitalize">{user?.role}</p>
+        <div className="shrink-0 space-y-2 border-t p-3">
+          <DeveloperCredit sidebar />
+          <div className="flex items-center gap-2.5 px-2">
+            <span
+              aria-hidden="true"
+              className="grid size-8 shrink-0 place-items-center rounded-full border bg-secondary text-xs font-medium text-secondary-foreground"
+            >
+              {user?.name.trim().charAt(0).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <p className="wrap-break-word text-sm font-medium">{user?.name}</p>
+              <p className="text-xs text-muted-foreground capitalize">{user?.role}</p>
+            </div>
+          </div>
+          {themeToggle}
           <Button
             variant="ghost"
             size="sm"
-            className="mt-2 w-full justify-start"
+            className="w-full justify-start text-muted-foreground"
             onClick={() => void requestLogout()}
           >
             <LogOut /> Sair
           </Button>
-          <div className="mt-2">
-            <DeveloperCredit />
-          </div>
         </div>
       </aside>
       <header className="sticky top-0 z-40 border-b bg-card shadow-surface">
@@ -329,6 +361,7 @@ export function Layout() {
                 </Button>
               </div>
               <div className="mt-3">
+                {themeToggle}
                 <DeveloperCredit />
               </div>
             </DialogContent>

@@ -37,9 +37,10 @@ Button, Input, Label, Badge, Card, Table, Dialog, Toaster (sonner). Novos compon
 
 - **PDV (`/vender`)**: fluxo em três etapas no desktop e no mobile. Carrinho reúne busca e itens, Cliente permite vincular ou continuar sem cliente e Pagamento concentra os valores e a finalização. No desktop, um resumo ao lado da etapa atual exibe os itens, o cliente e o total. F2 volta à busca e F9 finaliza na etapa de pagamento. O status Pago/Parcial/Fiado e os erros de negócio aparecem no pagamento.
 
-- **Layout desktop**: sidebar fixa com a loja, Vender em destaque, grupos Operação e Gestão e rodapé com conta e saída. O cabeçalho da área de trabalho mostra a seção atual e os estados de caixa, conexão e sincronização.
+- **Layout desktop**: sidebar fixa com fundo branco no tema claro e superfície escura no tema escuro. A navegação reúne Operação, Gestão e Configuração com destaque para a rota ativa. O rodapé reúne crédito, conta, troca de tema e saída.
 - **Layout mobile**: cabeçalho compacto com a seção atual e avisos de conexão ou sincronização. A barra inferior fixa reúne **Vendas**, **Caixa**, **Vender**, **Produtos** e **Mais**. O menu Mais abre junto à parte inferior da tela, agrupa os atalhos em Operação e Gestão conforme as permissões e mantém a conta e a saída em um rodapé separado. O conteúdo reserva espaço para a barra e para a área segura inferior.
-- **Crédito de desenvolvimento**: botão branco com a logo da Rodeghiero Tech e o texto “Desenvolvido por Rodeghiero Tech” abaixo da conta e da saída na sidebar desktop e no menu **Mais** no celular. Toda a área do botão abre o Instagram em nova aba.
+- **Crédito de desenvolvimento**: logo e texto “Desenvolvido por Rodeghiero Tech” integrados ao rodapé da sidebar, acima da conta. No menu **Mais** do celular, o crédito aparece com borda abaixo das ações da conta. Toda a área do link abre o Instagram em nova aba.
+- **Tema**: o botão indica o modo que será ativado e aparece na sidebar e no menu **Mais**. Os dois modos usam os mesmos tokens semânticos de cor.
 - **Listas**: busca no topo (debounce 250 ms), tabela densa, paginação.
 - **Formulários**: validação com zod (schemas compartilhados), valores monetários em campo de texto com máscara BRL convertido para centavos.
 - **Estoque**: badge `baixo` quando `quantidade <= estoque mínimo`; `zerado` em destaque.

@@ -8,7 +8,7 @@ A identidade visual da LH Company usa tokens CSS e arquivos públicos do fronten
 
 O layout autenticado compartilha as rotas e permissões entre desktop e mobile. No desktop, a sidebar fixa concentra a navegação. No mobile, os atalhos de operação ficam na barra inferior e as demais rotas autorizadas ficam no menu Mais.
 
-O layout usa o mesmo componente de crédito da Rodeghiero Tech nos dois rodapés. O componente renderiza o texto e a logo servida pelo frontend, com um link que abre o Instagram em nova aba.
+O layout usa o mesmo componente de crédito da Rodeghiero Tech nos dois rodapés. O componente renderiza o texto e a logo servida pelo frontend, com um link que abre o Instagram em nova aba. O frontend aplica a preferência de tema no elemento raiz antes de renderizar e salva a escolha no navegador, com tema claro como padrão.
 
 A tela de venda mantém um único rascunho ao navegar entre Carrinho, Cliente e Pagamento. Os diálogos de cadastro rápido e desconto geral atualizam esse rascunho na etapa atual. Somente a última etapa registra a venda pela API ou enfileira a operação offline conforme as regras existentes.
 

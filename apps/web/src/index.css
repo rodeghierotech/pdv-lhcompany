@@ -28,6 +28,7 @@
 }
 
 :root {
+  color-scheme: light;
   --radius: 0.5rem;
   --background: #f5f7fb;
   --foreground: #17253b;
@@ -48,6 +49,28 @@
   --border: #d9e2ef;
   --input: #bdcadc;
   --ring: #335288;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --background: #10151e;
+  --foreground: #e8edf7;
+  --card: #181f2b;
+  --primary: #a6c6ff;
+  --primary-foreground: #132642;
+  --secondary: #27354a;
+  --secondary-foreground: #dce8fb;
+  --muted: #232d3d;
+  --muted-foreground: #a9b8cd;
+  --accent: #263854;
+  --accent-foreground: #dfebff;
+  --destructive: #fb8c89;
+  --destructive-foreground: #2d1214;
+  --success: #78dca8;
+  --warning: #f5c377;
+  --border: #344157;
+  --input: #62728b;
+  --ring: #a6c6ff;
 }
 
 @layer base {

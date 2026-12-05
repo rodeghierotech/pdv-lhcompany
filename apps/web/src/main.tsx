@@ -8,6 +8,7 @@ import { App } from './App';
 import { AuthProvider } from './hooks/useAuth';
 import { OfflineProvider } from './hooks/useOffline';
 import { ApiError } from './lib/api';
+import { applyTheme, readTheme } from './lib/theme';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -23,6 +24,7 @@ const queryClient = new QueryClient({
   },
 });
 
+applyTheme(readTheme());
 registerSW({ immediate: true });
 
 createRoot(document.getElementById('root')!).render(
