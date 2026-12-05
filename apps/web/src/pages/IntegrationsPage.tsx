@@ -140,6 +140,31 @@ function Summary({ status }: { status: IntegrationStatus }) {
   const { can } = useAuth();
   const invalidate = useInvalidate();
   const c = status.connection;
+  const webhookCheck = useQuery({
+    queryKey: ['integration', 'webhooks', c?.storeId, c?.connectedAt, status.webhookUrl],
+    queryFn: () =>
+      api<{ status: 'active' | 'partial' | 'inactive' | 'unavailable' }>(
+        '/integrations/nuvemshop/webhooks/status',
+      ),
+    enabled: c?.status === 'ativa' && !!status.webhookUrl,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const webhookStatus = webhookCheck.isError ? undefined : webhookCheck.data?.status;
+  const canActivate = webhookStatus === 'inactive' || webhookStatus === 'partial';
+  const activationLabel =
+    webhookStatus === 'partial' ? 'Completar ativação' : 'Ativar avisos automáticos';
+  const webhookLabel = !status.webhookUrl
+    ? 'Ativação indisponível neste ambiente'
+    : webhookCheck.isFetching
+      ? 'Verificando na Nuvemshop'
+      : webhookStatus === 'active'
+        ? 'Ativos'
+        : webhookStatus === 'partial'
+          ? 'Ativação incompleta'
+          : webhookStatus === 'inactive'
+            ? 'Ainda não ativados'
+            : 'Não foi possível confirmar';
   const fail = (e: unknown) => toast.error(describeApiError(e));
   const install = useMutation({
     mutationFn: () =>
@@ -164,8 +189,8 @@ function Summary({ status }: { status: IntegrationStatus }) {
           ? 'Avisos automáticos da Nuvemshop ativados.'
           : 'Os avisos automáticos da Nuvemshop já estavam ativos.',
       );
-      invalidate();
     },
+    onSettled: invalidate,
   });
   const disconnect = useMutation({
     mutationFn: () => api('/integrations/nuvemshop/disconnect', { method: 'POST' }),
@@ -228,6 +253,24 @@ function Summary({ status }: { status: IntegrationStatus }) {
               ? 'Estoque confirmado pela Nuvemshop: nenhuma atualização pendente.'
               : `Estoque NÃO confirmado: ${n.outboxPending} pendente(s), ${n.outboxFailed} em falha/conflito${status.oldestPendingStockAt ? ` — mais antigo em ${when(status.oldestPendingStockAt)}` : ''}.`}
           </div>
+          {c?.status === 'ativa' && (
+            <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+              <span className="font-medium">Avisos automáticos</span>
+              <Badge variant={webhookStatus === 'active' ? 'success' : 'secondary'}>
+                {webhookLabel}
+              </Badge>
+              {status.webhookUrl && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={webhookCheck.isFetching || register.isPending}
+                  onClick={() => void webhookCheck.refetch()}
+                >
+                  Verificar status
+                </Button>
+              )}
+            </div>
+          )}
           {can('integration:manage') && (
             <div className="flex flex-wrap gap-2">
               {status.appConfigured && (
@@ -267,27 +310,24 @@ function Summary({ status }: { status: IntegrationStatus }) {
               <p id="nuvemshop-restock-help" className="text-xs text-muted-foreground">
                 O PDV devolve apenas as quantidades que já foram descontadas pelo pedido.
               </p>
-              <p className="text-xs text-muted-foreground">
-                {status.webhookUrl
-                  ? 'Com os avisos automáticos, a Nuvemshop informa ao PDV sobre novos pedidos e mudanças, como pagamentos e cancelamentos.'
-                  : 'Os avisos automáticos estão indisponíveis. Entre em contato com o suporte para ativá-los.'}
-              </p>
               <div className="flex flex-wrap gap-2">
-                <ConfirmAction
-                  trigger={
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={!status.webhookUrl || register.isPending}
-                    >
-                      Ativar avisos automáticos
-                    </Button>
-                  }
-                  title="Ativar avisos automáticos da Nuvemshop"
-                  description="A Nuvemshop será configurada para avisar este PDV quando houver novos pedidos, pagamentos ou cancelamentos."
-                  confirmLabel="Ativar avisos"
-                  onConfirm={() => register.mutateAsync()}
-                />
+                {canActivate && (
+                  <ConfirmAction
+                    trigger={
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={webhookCheck.isFetching || register.isPending}
+                      >
+                        {activationLabel}
+                      </Button>
+                    }
+                    title={activationLabel}
+                    description="A Nuvemshop será configurada para avisar este PDV quando houver novos pedidos, pagamentos ou cancelamentos."
+                    confirmLabel="Ativar avisos"
+                    onConfirm={() => register.mutateAsync()}
+                  />
+                )}
                 <ConfirmAction
                   trigger={
                     <Button size="sm" variant="destructive" disabled={disconnect.isPending}>

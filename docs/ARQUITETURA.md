@@ -100,6 +100,8 @@ Módulo `apps/api/src/modules/nuvemshop/`: `client.ts` (adaptador HTTP, porta `N
 
 Na interface, “Ativar avisos automáticos” é o nome da ação administrativa de registro de webhooks. A confirmação explica que a Nuvemshop passará a avisar o PDV sobre mudanças nos pedidos.
 
+A consulta de status dos avisos é uma leitura separada do resumo da integração. Ela compara as assinaturas da loja para o endereço deste PDV com os eventos esperados e informa se a configuração está completa, parcial ou ausente, sem criar assinaturas.
+
 **Fonte da verdade por campo**
 
 | Dado                                   | Fonte                            | Fluxo                                                                                      |

@@ -1075,6 +1075,7 @@ describe('API administrativa', () => {
     const get = (token: string, url: string) =>
       ctx.app.inject({ method: 'GET', url, headers: auth(token) });
     expect((await get(vendedor, '/integrations/nuvemshop/status')).statusCode).toBe(403);
+    expect((await get(vendedor, '/integrations/nuvemshop/webhooks/status')).statusCode).toBe(403);
     expect((await get(gerente, '/integrations/nuvemshop/status')).statusCode).toBe(200);
     const post = (token: string, url: string) =>
       ctx.app.inject({ method: 'POST', url, headers: auth(token) });
@@ -1091,12 +1092,23 @@ describe('API administrativa', () => {
   it('registro de webhooks é explícito, usa a URL pública e não duplica', async () => {
     const app = await buildApp({ env: env(), pool: ctx.pool, nuvemshop: { makeApi: () => fake } });
     const token = app.signAccessToken(ctx.users.admin);
+    const check = async () => {
+      const response = await app.inject({
+        method: 'GET',
+        url: '/integrations/nuvemshop/webhooks/status',
+        headers: auth(app.signAccessToken(ctx.users.gerente)),
+      });
+      expect(response.statusCode).toBe(200);
+      return response.json();
+    };
     const call = () =>
       app.inject({
         method: 'POST',
         url: '/integrations/nuvemshop/webhooks/register',
         headers: auth(token),
       });
+    expect(await check()).toEqual({ status: 'inactive' });
+    expect(fake.webhooks).toHaveLength(0);
     const r1 = (await call()).json();
     expect(r1.created.length).toBeGreaterThan(0);
     expect(
@@ -1106,6 +1118,10 @@ describe('API administrativa', () => {
     ).toBe(true);
     const r2 = (await call()).json();
     expect(r2.created).toEqual([]);
+    expect(await check()).toEqual({ status: 'active' });
+    const removed = fake.webhooks.pop()!;
+    fake.webhooks.push({ ...removed, url: 'https://outro.example/webhooks' });
+    expect(await check()).toEqual({ status: 'partial' });
     await app.close();
   });
 

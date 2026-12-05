@@ -93,6 +93,25 @@ export async function disconnect(deps: NuvemshopDeps, actorId: string): Promise<
   });
 }
 
+function webhookUrl(deps: NuvemshopDeps) {
+  const base = deps.env.PUBLIC_API_URL;
+  return base ? `${base.replace(/\/$/, '')}/integrations/nuvemshop/webhooks` : null;
+}
+
+export async function getWebhookStatus(deps: NuvemshopDeps) {
+  const url = webhookUrl(deps);
+  const ctx = url ? await activeApi(deps) : null;
+  if (!ctx) return { status: 'unavailable' } as const;
+
+  const subscriptions = await ctx.api.listWebhooks();
+  const events = new Set(
+    subscriptions.filter((hook) => hook.url === url).map((hook) => hook.event),
+  );
+  const registered = SUBSCRIBED_EVENTS.filter((event) => events.has(event)).length;
+  if (registered === SUBSCRIBED_EVENTS.length) return { status: 'active' } as const;
+  return { status: registered > 0 ? 'partial' : 'inactive' } as const;
+}
+
 /** Registro de webhooks: ação EXPLÍCITA do admin (altera a loja); não duplica os já existentes. */
 export async function registerWebhooks(
   deps: NuvemshopDeps,
@@ -100,9 +119,8 @@ export async function registerWebhooks(
 ): Promise<{ created: string[]; existing: string[] }> {
   const ctx = await activeApi(deps);
   if (!ctx) throw errors.conflict('INTEGRATION_NOT_ACTIVE', 'Integração sem conexão ativa');
-  if (!deps.env.PUBLIC_API_URL)
-    throw errors.conflict('PUBLIC_API_URL_MISSING', 'PUBLIC_API_URL não configurada');
-  const url = `${deps.env.PUBLIC_API_URL.replace(/\/$/, '')}/integrations/nuvemshop/webhooks`;
+  const url = webhookUrl(deps);
+  if (!url) throw errors.conflict('PUBLIC_API_URL_MISSING', 'PUBLIC_API_URL não configurada');
   const current = await ctx.api.listWebhooks();
   const created: string[] = [];
   const existing: string[] = [];
@@ -165,9 +183,7 @@ export async function getStatus(deps: NuvemshopDeps) {
   );
   return {
     appConfigured: hasAppCredentials(deps.env),
-    webhookUrl: deps.env.PUBLIC_API_URL
-      ? `${deps.env.PUBLIC_API_URL.replace(/\/$/, '')}/integrations/nuvemshop/webhooks`
-      : null,
+    webhookUrl: webhookUrl(deps),
     connection: conn
       ? {
           status: conn.status,

@@ -127,6 +127,7 @@ Legenda: ✅ implementado e verificado · 🟡 parcial · ⬜ não iniciado · �
 ## Fase 9 — Nuvemshop 🟡 🔌
 
 - [x] Textos da seção Conexão simplificados para o lojista nas ações de reposição, avisos automáticos e desconexão. Alteração local.
+- [x] Status dos avisos automáticos consultado na Nuvemshop, com indicação de configuração completa, parcial ou ausente. Alteração local.
 
 > **Revisão técnica final (2026-11-20):** auditoria do módulo contra a documentação oficial, correções com testes de regressão (migration `007`) e roteiro de homologação em [`docs/HOMOLOGACAO_NUVEMSHOP.md`](docs/HOMOLOGACAO_NUVEMSHOP.md). Corrigido: reaplicação de delta após resposta HTTP perdida (lote de envio com leitura do remoto; `envio_incerto`), baixa em dobro de pedido `sem_estoque`, descarte de webhook durante processamento, divergência falsa com evento de pedido pendente, resolução sobre fila pendente, bloqueio de locations só na variante, `code`/`state` do OAuth no log, `order/edited`. **Continua sem nenhuma verificação contra a API real.**
 

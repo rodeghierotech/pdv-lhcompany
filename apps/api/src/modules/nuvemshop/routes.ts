@@ -8,6 +8,7 @@ import {
   createInstallUrl,
   disconnect,
   getStatus,
+  getWebhookStatus,
   registerWebhooks,
   setRestockOnCancel,
 } from './connection.js';
@@ -97,6 +98,7 @@ export const nuvemshopRoutes: FastifyPluginAsync<{ deps: NuvemshopDeps }> = asyn
   });
 
   app.get(`${base}/status`, read, async () => getStatus(deps));
+  app.get(`${base}/webhooks/status`, read, async () => getWebhookStatus(deps));
   app.post(`${base}/install-url`, manage, async (request) =>
     createInstallUrl(deps, request.actor.id),
   );
