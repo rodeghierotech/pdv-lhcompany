@@ -54,6 +54,8 @@ Se uma função for interrompida depois de reservar eventos, outro ciclo pode re
 
 ## Monitoramento e diagnóstico
 
+- A API e o worker usam `DATABASE_CONNECTION_TIMEOUT_MS` (4.000 ms) por aquisição do pool e `DATABASE_QUERY_TIMEOUT_MS` (7.000 ms) por consulta. São limites por etapa, inclusive em rotas que executam várias consultas. Em caso de HTTP 503, procure `database.timeout` com o campo `stage` igual a `connection` ou `query`. Se o driver parar de aguardar o SQL, a conexão é descartada. Um timeout durante o commit pode deixar o resultado incerto para o cliente, que deve repetir a operação com a chave original.
+
 - O workflow Monitor do PDV roda a cada 15 minutos quando está na branch padrão. Verifica o login público e o `/health`. Com os secrets `PDV_MONITOR_EMAIL` e `PDV_MONITOR_PASSWORD`, também verifica autenticação, catálogo e busca do PDV com uma conta dedicada autorizada. Uma falha HTTP, resposta incompatível ou duração acima de 3 segundos falha o job. Habilite as notificações de falhas do Actions para os responsáveis e confirme a entrega com uma falha controlada.
 - Os relatórios da sonda ficam no Actions por 14 dias. A retenção dos logs completos da função depende do plano da Vercel. Para incidentes, correlacione horário, rota, `reqId`, deploy e eventos `database.read`. Esses eventos incluem `poolWaitMs` e `queryMs` para saúde, listagem e busca do PDV.
 - Rode `node scripts/check-deployment.mjs` com `PDV_WEB_URL` e `PDV_API_URL` apontando para a homologação antes de promover. Use o cenário de caixa, venda e baixa de estoque em um banco descartável. Em homologação com catálogo representativo, repita solicitações concorrentes e compare p95 da resposta, fila do pool e duração SQL antes de alterar o tamanho do pool.

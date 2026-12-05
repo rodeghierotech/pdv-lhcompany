@@ -10,7 +10,14 @@ import type {
   SyncResultDTO,
   UserDTO,
 } from '@pdv/shared';
-import { lockKey, many, maybeOne, one, withTransaction } from '../../db/pool.js';
+import {
+  databaseTimeoutStage,
+  lockKey,
+  many,
+  maybeOne,
+  one,
+  withTransaction,
+} from '../../db/pool.js';
 import { AppError, errors } from '../../shared/errors.js';
 import { recordAudit } from '../audit/service.js';
 import { getDiscountLimit } from '../settings/service.js';
@@ -443,6 +450,7 @@ async function processOne(
           conflicts,
         };
       } catch (err) {
+        if (databaseTimeoutStage(err)) throw err;
         await tx.query('rollback to savepoint apply_op');
         let normalized: unknown = err;
         try {
@@ -460,8 +468,9 @@ async function processOne(
   try {
     return await attempt();
   } catch (err) {
+    if (databaseTimeoutStage(err)) throw err;
     const c = classify(err);
-    // Falha no meio da transação (ou no COMMIT): nada foi aplicado; registra para repetição segura.
+    // A resposta pode se perder durante o COMMIT. A repetição usa o mesmo operationId.
     if (err instanceof AppError && !c.recoverable) {
       return {
         operationId: op.operationId,

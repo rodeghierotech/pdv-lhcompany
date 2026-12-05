@@ -105,6 +105,7 @@ class FakeNuvemshop implements NuvemshopApi {
     this.variants.get(v)!.stock = value;
   }
   async listLocations() {
+    this.maybeFail('listLocations');
     return Array.from({ length: this.locations }, (_, i) => ({ id: `loc${i}`, name: `Loja ${i}` }));
   }
   async listWebhooks() {
@@ -124,7 +125,7 @@ let gerente: string;
 let admin: string;
 let vendedor: string;
 let seq = 0;
-const env = () =>
+const env = (singleStockStoreId?: string) =>
   loadEnv({
     NODE_ENV: 'test',
     LOG_LEVEL: 'silent',
@@ -132,6 +133,7 @@ const env = () =>
     JWT_SECRET: process.env.JWT_SECRET,
     NUVEMSHOP_APP_ID: '9999',
     NUVEMSHOP_CLIENT_SECRET: SECRET,
+    NUVEMSHOP_SINGLE_STOCK_STORE_ID: singleStockStoreId,
     PUBLIC_API_URL: 'https://api.exemplo.test',
     WEB_URL: 'https://pdv.exemplo.test',
   });
@@ -1319,18 +1321,40 @@ describe('revisão técnica: regressões', () => {
     expect(it.stock_status).toBe('nao_aplicavel');
   });
 
+  it('permite vínculo e baixa única no estoque único configurado quando locations retorna 403', async () => {
+    const single = createNuvemshopDeps(ctx.pool, env(STORE), { makeApi: () => fake });
+    const v = await newVariant(5);
+    fake.addVariant('single-stock', 'ps', v.sku, 5);
+    await importCatalog(single);
+    const linkInput = { variantId: v.id, externalVariantId: 'single-stock' };
+    const forbidden = new NuvemshopError('auth', 'autorização recusada (403)', 403);
+    fake.fail('listLocations', forbidden);
+    await expect(createLink(deps, ctx.users.gerente.id, linkInput)).rejects.toBe(forbidden);
+    fake.fail('listLocations', forbidden);
+    await expect(createLink(single, ctx.users.gerente.id, linkInput)).resolves.toMatchObject({
+      remoteStock: 5,
+    });
+    await sell(v, 1);
+    fake.fail('listLocations', forbidden);
+    expect((await sendOutbox(single)).sent).toBe(1);
+    expect((await sendOutbox(single)).sent).toBe(0);
+    expect(fake.applied).toEqual([-1]);
+    expect(fake.variants.get('single-stock')?.stock).toBe(4);
+  });
+
   it('múltiplas locations na LOJA bloqueiam vínculo e envio, mesmo que a variante só liste uma', async () => {
     const a = await linked(10); // vinculada com 1 location
+    const single = createNuvemshopDeps(ctx.pool, env(STORE), { makeApi: () => fake });
     fake.locations = 2;
     await sell(a.v, 1);
-    await sendOutbox(deps);
+    await sendOutbox(single);
     expect(fake.applied).toEqual([]);
     expect((await issues('multiplas_locations')).some((i) => i.link_id === a.linkId)).toBe(true);
     const v2 = await newVariant(5);
     fake.addVariant('multi-1', 'pm', v2.sku, 5);
     await importCatalog(deps);
     await expect(
-      createLink(deps, ctx.users.gerente.id, { variantId: v2.id, externalVariantId: 'multi-1' }),
+      createLink(single, ctx.users.gerente.id, { variantId: v2.id, externalVariantId: 'multi-1' }),
     ).rejects.toMatchObject({ code: 'MULTIPLE_LOCATIONS' });
   });
 

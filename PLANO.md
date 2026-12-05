@@ -158,10 +158,14 @@ Contratos baseados na documentação oficial (nuvemshop.dev, API versão estáve
 - [ ] Reembolso de pedido online e devolução física de item vinculado a pedido: revisão manual
 - [x] Rota autenticada para ciclos da Nuvemshop acionados pelo Supabase Cron
 - [x] Retomada de eventos reservados quando a execução da função é interrompida
-- [ ] Configurar e homologar o job de Cron no Supabase
+- [x] Configurar e homologar o job de Cron no Supabase de teste. `pdv-nuvemshop` roda a cada minuto para a loja demo `8541335`. Primeira execução automática em 04/12/2026 às 21h36 (Brasília), com HTTP 200 da API.
 - [ ] Pendente de homologação: quando a loja baixa estoque de pedido (criação × pagamento) e de qual location; efeito de `restock=false`; unidade de `x-rate-limit-reset`; escopos mínimos; semântica de `order/edited`
 
+- [x] Suporte ao estoque único por ID de loja quando a consulta de locais retorna 403. Na API publicada com a loja demo `8541335`, uma venda no PDV baixou o estoque do SKU `HML-NUVEM-ESTOQUE` de 5 para 4 nos dois sistemas. O pedido manual pago `#100` na Nuvemshop baixou de 4 para 3 nos dois sistemas. A repetição manteve uma baixa por operação. Os ciclos de sincronização foram acionados manualmente.
+
 ## Fase 10 — Produção ⬜
+
+- [ ] Homologar os limites de aquisição de conexão e de consulta adicionados à API e ao worker. Validar fila cheia, consulta lenta e reenvio idempotente após perda da resposta.
 
 Testes obrigatórios (lista da especificação §10), observabilidade, deploy Vercel/Supabase, backups.
 
@@ -179,13 +183,15 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Ve
 - A homologação dispensa Supabase Auth. A restrição de `authenticated` foi verificada no PostgreSQL e o teste HTTP foi executado como `anon`.
 - [x] Restaurar a API na Vercel. O domínio público respondeu HTTP 200 em `GET /health`, HTTP 204 no preflight da PWA e HTTP 401 para credenciais fictícias em `POST /auth/login`.
 - [ ] Confirmar o login na PWA com uma conta real de produção.
-- [ ] Validar o ciclo agendado com uma loja real de teste da Nuvemshop.
+- [x] Validar o ciclo agendado com a loja demo da Nuvemshop. O Supabase executou o job e o `pg_net` registrou HTTP 200 do endpoint da API publicada.
 - [ ] Medir p95 de venda, busca e sincronização em homologação.
 - [x] Medição local de catálogo com 5.000 produtos, 10.000 variantes, uma conexão e seis chamadas concorrentes. Em 30 amostras por operação, p95 de 137 ms na listagem e 110 ms na busca. Espera pelo pool (p95 de 119 ms e 82 ms) e consulta (18 ms e 29 ms) foram medidas separadamente. Resultado do serviço local com dados sintéticos.
 - [x] Instrumentar espera pela conexão e duração SQL nas leituras de saúde, catálogo e busca. Adicionar workflow de disponibilidade e latência com histórico de 14 dias.
-- [ ] Confirmar execução do monitor na branch padrão, configurar conta dedicada para a sonda autenticada e validar a entrega dos alertas.
+- [x] Confirmar execução agendada do monitor em `main`. O GitHub Actions registrou sucesso no login público e na saúde da API/PostgreSQL. Um ensaio local com limite artificial de 1 ms confirmou que a sonda sinaliza falha de latência.
+- [ ] Configurar conta dedicada para a sonda autenticada e validar a entrega dos alertas.
 - [x] CI configurado para verificar as permissões da Data API no PostgreSQL descartável e executar o E2E com uma conexão por processo.
 - [ ] Validar monitoramento de disponibilidade e atraso nas filas e ensaiar a restauração de um backup do ambiente hospedado em banco isolado.
+- O painel do Supabase de homologação informa que o plano Free não inclui backups gerenciados. O ensaio local já registrado usou um banco descartável com dados sintéticos.
 
 ---
 

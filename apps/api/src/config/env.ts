@@ -11,6 +11,8 @@ const envSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL é obrigatória'),
   DATABASE_URL_MIGRATIONS: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(50).optional(),
+  DATABASE_CONNECTION_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).optional(),
+  DATABASE_QUERY_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).optional(),
   CRON_SECRET: z.preprocess(emptyToUndefined, z.string().min(32).optional()),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET precisa ter ao menos 32 caracteres'),
   ACCESS_TOKEN_TTL: z.string().default('8h'),
@@ -20,6 +22,10 @@ const envSchema = z.object({
   // --- Integração Nuvemshop (opcional; sem credenciais o módulo fica "não configurado") ---
   NUVEMSHOP_APP_ID: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
   NUVEMSHOP_CLIENT_SECRET: z.preprocess(emptyToUndefined, z.string().min(8).optional()),
+  NUVEMSHOP_SINGLE_STOCK_STORE_ID: z.preprocess(
+    emptyToUndefined,
+    z.string().regex(/^\d+$/).optional(),
+  ),
   /** Versão da Admin API no caminho (documentação: 2025-03). */
   NUVEMSHOP_API_BASE: z.string().url().default('https://api.nuvemshop.com.br/2025-03'),
   /** Base do fluxo OAuth (https://www.nuvemshop.com.br/apps/{app_id}/authorize). */

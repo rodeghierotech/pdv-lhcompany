@@ -47,6 +47,8 @@ Button, Input, Label, Badge, Card, Table, Dialog, Toaster (sonner). Novos compon
 
 ## Estados de sincronização (`SyncBadge`, fase 8)
 
+Quando o timeout do banco retorna HTTP 503, o PDV usa o estado existente de servidor indisponível. Operações pendentes de sincronização conservam os identificadores originais no próximo envio.
+
 | Estado              | Cor      | Texto                    |
 | ------------------- | -------- | ------------------------ |
 | `local`             | âmbar    | Salva no aparelho        |

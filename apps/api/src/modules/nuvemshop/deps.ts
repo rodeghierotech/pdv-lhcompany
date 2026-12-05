@@ -55,10 +55,7 @@ export function hasAppCredentials(env: Env): boolean {
 }
 
 /** Adaptador pronto para uso, ou null quando não há conexão ativa com credencial. */
-export async function activeApi(
-  deps: NuvemshopDeps,
-  db: Db = deps.pool,
-): Promise<{ conn: ConnectionRow; api: NuvemshopApi } | null> {
+export async function activeApi(deps: NuvemshopDeps, db: Db = deps.pool) {
   const conn = await getConnection(db);
   if (!conn || conn.status !== 'ativa' || !conn.access_token_enc) return null;
   let token: string;
@@ -72,7 +69,11 @@ export async function activeApi(
     );
     return null;
   }
-  return { conn, api: deps.makeApi({ storeId: conn.external_store_id, accessToken: token }) };
+  return {
+    conn,
+    api: deps.makeApi({ storeId: conn.external_store_id, accessToken: token }),
+    singleStock: deps.env.NUVEMSHOP_SINGLE_STOCK_STORE_ID === conn.external_store_id,
+  };
 }
 
 export async function markConnection(
@@ -166,6 +167,7 @@ export function storeLocationCount(ctx: ApiCtx): Promise<number | null> {
       (l) => l.length,
       (err) => {
         if (err instanceof NuvemshopError && err.kind === 'not_found') return null;
+        if (ctx.singleStock && err instanceof NuvemshopError && err.status === 403) return 1;
         throw err;
       },
     );

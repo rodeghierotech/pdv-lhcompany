@@ -120,6 +120,7 @@ Módulo `apps/api/src/modules/nuvemshop/`: `client.ts` (adaptador HTTP, porta `N
 
 - O [design de infraestrutura](superpowers/specs/2026-11-24-supabase-vercel-design.md) prevê dois projetos na Vercel (PWA e API), PostgreSQL no Supabase e ciclos da Nuvemshop acionados pelo Supabase Cron. A configuração e a validação estão descritas no [roteiro de deploy](DEPLOY_SUPABASE_VERCEL.md).
 - Eventos da Nuvemshop reservados por uma função interrompida voltam a ser elegíveis após cinco minutos. Um token de reserva impede que uma execução antiga finalize um evento já reservado por outra.
+- `NUVEMSHOP_SINGLE_STOCK_STORE_ID` permite vincular e sincronizar uma loja de estoque único previamente conferida quando `GET /locations` responde 403. A exceção vale apenas para o ID configurado e para essa consulta. Múltiplos locais informados pela loja ou pela variante continuam bloqueando a operação. Remova a configuração antes de adicionar outro local de estoque.
 - Na varredura de pedidos, uma resposta 404 só representa lista vazia se a API também informar `x-total-count: 0`. Sem essa confirmação, o ciclo informa a falha e mantém o cursor para a próxima tentativa.
 - Migrations: `pnpm db:migrate` (comando de pré-deploy), com lock consultivo para evitar corrida.
 - Config por cliente: variáveis de ambiente + (futuro) `store_settings`; identidade visual por variáveis CSS/`VITE_*`.
@@ -191,3 +192,7 @@ O acabamento visual das telas é centralizado nos componentes compartilhados e n
 - Apontar CI e homologação para bancos descartáveis distintos. Rodar a suíte PostgreSQL e o E2E, depois medir p50, p95 e taxa de erros para busca de produto, venda e sincronização com catálogo representativo e carga concorrente. Conferir saldo, pagamentos e quantidade de vendas após reenvios.
 - No PostgreSQL descartável do CI, os papéis `anon` e `authenticated` recebem privilégios por padrão para que o teste confirme sua revogação pelas migrations. O E2E usa pool de uma conexão para exercitar o limite da API serverless.
 - Restaurar um backup do PostgreSQL em um banco isolado. Validar contagens de vendas, pagamentos e movimentações, comparar saldos e testar login e leitura de relatórios. Registrar tempo de recuperação e data do backup testado antes da virada.
+
+## Timeouts do banco em runtime
+
+A API e o worker limitam a aquisição de conexão e a espera por cada resultado SQL. Um timeout do driver dentro de uma transação descarta a conexão. Um erro PostgreSQL que permite rollback segue a recuperação transacional. A API registra a etapa e responde com HTTP 503 para timeouts reconhecidos. O cliente pode reenviar o lote de sincronização com os identificadores originais, inclusive quando parte do lote já foi confirmada.

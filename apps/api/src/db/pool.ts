@@ -10,6 +10,22 @@ export type DatabaseTiming = {
 };
 export type ObserveDatabaseTiming = (timing: DatabaseTiming) => void;
 
+export function databaseTimeoutStage(error: unknown): 'connection' | 'query' | undefined {
+  if (!(error instanceof Error)) return;
+  if (
+    error.message === 'timeout exceeded when trying to connect' ||
+    error.message === 'Connection terminated due to connection timeout'
+  ) {
+    return 'connection';
+  }
+  if (
+    error.message === 'Query read timeout' ||
+    ('code' in error && (error.code === '57014' || error.code === '55P03'))
+  ) {
+    return 'query';
+  }
+}
+
 export async function measureDatabaseRead<T>(
   pool: pg.Pool,
   operation: string,
@@ -70,14 +86,19 @@ function connectionOptions(connectionString: string): pg.PoolConfig {
 export function createPool(
   connectionString: string,
   onError?: (err: Error) => void,
-  { max = 10 }: { max?: number } = {},
+  {
+    max = 10,
+    connectionTimeoutMs = 15_000,
+    queryTimeoutMs,
+  }: { max?: number; connectionTimeoutMs?: number; queryTimeoutMs?: number } = {},
 ): pg.Pool {
   const pool = new pg.Pool({
     ...connectionOptions(connectionString),
     max,
     // O banco gerenciado pode encerrar conexões ociosas; evita reutilizar conexões mortas.
     idleTimeoutMillis: 10_000,
-    connectionTimeoutMillis: 15_000,
+    connectionTimeoutMillis: connectionTimeoutMs,
+    query_timeout: queryTimeoutMs,
   });
   // Erros em conexões ociosas não podem derrubar o processo.
   pool.on('error', (err) => onError?.(err));
@@ -89,20 +110,25 @@ export async function withTransaction<T>(
   fn: (client: pg.PoolClient) => Promise<T>,
 ): Promise<T> {
   const client = await pool.connect();
+  let discard = false;
   try {
     await client.query('begin');
     const result = await fn(client);
     await client.query('commit');
     return result;
   } catch (err) {
-    try {
-      await client.query('rollback');
-    } catch {
-      // conexão já perdida; o erro original é o relevante
+    // O timeout do driver não cancela o SQL em andamento. Feche a conexão.
+    discard = err instanceof Error && err.message === 'Query read timeout';
+    if (!discard) {
+      try {
+        await client.query('rollback');
+      } catch {
+        discard = true;
+      }
     }
     throw err;
   } finally {
-    client.release();
+    client.release(discard);
   }
 }
 

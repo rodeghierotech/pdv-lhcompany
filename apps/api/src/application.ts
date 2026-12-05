@@ -21,7 +21,7 @@ import { registerNuvemshopCron } from './modules/nuvemshop/cron.js';
 import { nuvemshopRoutes } from './modules/nuvemshop/routes.js';
 import { settingsRoutes } from './modules/settings/routes.js';
 import { AppError } from './shared/errors.js';
-import { measureDatabaseRead } from './db/pool.js';
+import { databaseTimeoutStage, measureDatabaseRead } from './db/pool.js';
 import { logDatabaseReads } from './shared/database-observability.js';
 
 export interface BuildOptions {
@@ -84,6 +84,13 @@ export async function registerApp(
 
   // Tratamento centralizado de erros: formato único { error: { code, message, details? } }.
   app.setErrorHandler((err: FastifyError | AppError | ZodError, request, reply) => {
+    const stage = databaseTimeoutStage(err);
+    if (stage) {
+      request.log.warn({ event: 'database.timeout', stage }, 'tempo limite do banco excedido');
+      return reply.code(503).send({
+        error: { code: 'DATABASE_TIMEOUT', message: 'Banco de dados temporariamente indisponível' },
+      });
+    }
     if (err instanceof AppError) {
       return reply
         .code(err.status)
@@ -121,7 +128,12 @@ export async function registerApp(
       );
       return { status: 'ok' };
     } catch (err) {
-      app.log.error({ err }, 'health check falhou');
+      const stage = databaseTimeoutStage(err);
+      if (stage) {
+        request.log.warn({ event: 'database.timeout', stage }, 'tempo limite do banco excedido');
+      } else {
+        request.log.error({ err }, 'health check falhou');
+      }
       return reply.code(503).send({ status: 'degraded' });
     }
   });
