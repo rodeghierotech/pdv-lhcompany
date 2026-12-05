@@ -44,6 +44,30 @@ const nav = [
 const mobileItem =
   'flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg text-xs font-medium text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring';
 
+function DeveloperCredit() {
+  return (
+    <a
+      href="https://www.instagram.com/rodeghierotech/"
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Desenvolvido por Rodeghiero Tech. Abrir Instagram em nova aba"
+      className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-neutral-900 transition-colors hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+    >
+      <img
+        src="/rodeghiero-tech.png"
+        alt=""
+        width={32}
+        height={30}
+        className="h-auto w-8 shrink-0 drop-shadow-[0_0_1px_#525252]"
+      />
+      <span className="grid gap-0.5">
+        <span className="text-[11px] leading-none text-neutral-600">Desenvolvido por</span>
+        <span className="text-xs leading-tight font-medium">Rodeghiero Tech</span>
+      </span>
+    </a>
+  );
+}
+
 export function Layout() {
   const { pathname } = useLocation();
   const { user, logout, can } = useAuth();
@@ -137,6 +161,9 @@ export function Layout() {
           >
             <LogOut /> Sair
           </Button>
+          <div className="mt-2">
+            <DeveloperCredit />
+          </div>
         </div>
       </aside>
       <header className="sticky top-0 z-40 border-b bg-card shadow-surface">
@@ -300,6 +327,9 @@ export function Layout() {
                 >
                   <LogOut /> Sair
                 </Button>
+              </div>
+              <div className="mt-3">
+                <DeveloperCredit />
               </div>
             </DialogContent>
           </Dialog>

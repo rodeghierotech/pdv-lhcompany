@@ -39,6 +39,7 @@ Button, Input, Label, Badge, Card, Table, Dialog, Toaster (sonner). Novos compon
 
 - **Layout desktop**: sidebar fixa com a loja, Vender em destaque, grupos Operação e Gestão e rodapé com conta e saída. O cabeçalho da área de trabalho mostra a seção atual e os estados de caixa, conexão e sincronização.
 - **Layout mobile**: cabeçalho compacto com a seção atual e avisos de conexão ou sincronização. A barra inferior fixa reúne **Vendas**, **Caixa**, **Vender**, **Produtos** e **Mais**. O menu Mais abre junto à parte inferior da tela, agrupa os atalhos em Operação e Gestão conforme as permissões e mantém a conta e a saída em um rodapé separado. O conteúdo reserva espaço para a barra e para a área segura inferior.
+- **Crédito de desenvolvimento**: botão branco com a logo da Rodeghiero Tech e o texto “Desenvolvido por Rodeghiero Tech” abaixo da conta e da saída na sidebar desktop e no menu **Mais** no celular. Toda a área do botão abre o Instagram em nova aba.
 - **Listas**: busca no topo (debounce 250 ms), tabela densa, paginação.
 - **Formulários**: validação com zod (schemas compartilhados), valores monetários em campo de texto com máscara BRL convertido para centavos.
 - **Estoque**: badge `baixo` quando `quantidade <= estoque mínimo`; `zerado` em destaque.
