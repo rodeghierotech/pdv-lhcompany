@@ -98,6 +98,8 @@ Concessão assinada (**HMAC-SHA256**, chave derivada do `JWT_SECRET` por HKDF) c
 
 Módulo `apps/api/src/modules/nuvemshop/`: `client.ts` (adaptador HTTP, porta `NuvemshopApi`), `crypto.ts`, `connection.ts` (OAuth/estado), `events.ts` (webhooks), `orders.ts` (regras de pedido), `outbox.ts` (estoque → loja), `reconcile.ts`, `links.ts`, `worker.ts`, `routes.ts`. O adaptador é injetável (`makeApi`), por isso os testes usam uma loja falsa.
 
+Na interface, “Ativar avisos automáticos” é o nome da ação administrativa de registro de webhooks. A confirmação explica que a Nuvemshop passará a avisar o PDV sobre mudanças nos pedidos.
+
 **Fonte da verdade por campo**
 
 | Dado                                   | Fonte                            | Fluxo                                                                                      |

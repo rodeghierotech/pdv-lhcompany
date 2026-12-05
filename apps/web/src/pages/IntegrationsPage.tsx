@@ -159,7 +159,11 @@ function Summary({ status }: { status: IntegrationStatus }) {
     mutationFn: () =>
       api<{ created: string[] }>('/integrations/nuvemshop/webhooks/register', { method: 'POST' }),
     onSuccess: (r) => {
-      toast.success(`${r.created.length} webhook(s) registrado(s) na loja`);
+      toast.success(
+        r.created.length > 0
+          ? 'Avisos automáticos da Nuvemshop ativados.'
+          : 'Os avisos automáticos da Nuvemshop já estavam ativos.',
+      );
       invalidate();
     },
   });
@@ -256,12 +260,17 @@ function Summary({ status }: { status: IntegrationStatus }) {
                   type="checkbox"
                   checked={c.restockOnCancel}
                   onChange={(e) => restock.mutate(e.target.checked)}
+                  aria-describedby="nuvemshop-restock-help"
                 />
-                Repor estoque ao cancelar pedido online já baixado
+                Devolver produtos ao estoque quando um pedido online for cancelado
               </label>
+              <p id="nuvemshop-restock-help" className="text-xs text-muted-foreground">
+                O PDV devolve apenas as quantidades que já foram descontadas pelo pedido.
+              </p>
               <p className="text-xs text-muted-foreground">
-                Registrar webhooks altera a loja (cria assinaturas apontando para{' '}
-                {status.webhookUrl ?? 'PUBLIC_API_URL não configurada'}).
+                {status.webhookUrl
+                  ? 'Com os avisos automáticos, a Nuvemshop informa ao PDV sobre novos pedidos e mudanças, como pagamentos e cancelamentos.'
+                  : 'Os avisos automáticos estão indisponíveis. Entre em contato com o suporte para ativá-los.'}
               </p>
               <div className="flex flex-wrap gap-2">
                 <ConfirmAction
@@ -271,22 +280,22 @@ function Summary({ status }: { status: IntegrationStatus }) {
                       variant="outline"
                       disabled={!status.webhookUrl || register.isPending}
                     >
-                      Registrar webhooks
+                      Ativar avisos automáticos
                     </Button>
                   }
-                  title="Registrar webhooks"
-                  description="Serão criadas assinaturas de eventos na loja Nuvemshop apontando para este PDV."
-                  confirmLabel="Registrar"
+                  title="Ativar avisos automáticos da Nuvemshop"
+                  description="A Nuvemshop será configurada para avisar este PDV quando houver novos pedidos, pagamentos ou cancelamentos."
+                  confirmLabel="Ativar avisos"
                   onConfirm={() => register.mutateAsync()}
                 />
                 <ConfirmAction
                   trigger={
                     <Button size="sm" variant="destructive" disabled={disconnect.isPending}>
-                      Desconectar
+                      Desconectar loja
                     </Button>
                   }
                   title="Desconectar a Nuvemshop"
-                  description="A credencial da loja será removida. Para retomar a integração, será preciso conectar a loja novamente."
+                  description="O PDV vai parar de sincronizar pedidos e estoque com a Nuvemshop. Para voltar a sincronizar, conecte a loja novamente."
                   confirmLabel="Desconectar loja"
                   destructive
                   onConfirm={() => disconnect.mutateAsync()}

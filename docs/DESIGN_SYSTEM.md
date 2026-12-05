@@ -61,6 +61,8 @@ Regra: nunca exibir "confirmada" antes da resposta do servidor. Venda offline mo
 
 ## Integração Nuvemshop (`/integracoes`, fase 9)
 
+Na seção Conexão, os controles explicam o efeito de devolver produtos ao estoque, ativar avisos automáticos e desconectar a loja. As confirmações e mensagens usam os mesmos termos dos botões.
+
 Abas: Resumo, Produtos, Pendências, Pedidos online, Fila de estoque, Eventos (`role="tablist"`). Selos: verde = `confirmado pela loja`/processado, âmbar = pendente/enviando, vermelho = falha/conflito, cinza = ignorado/cancelado. Regra: o estoque só aparece como sincronizado quando a fila está vazia **e** há confirmação externa registrada; caso contrário o resumo exibe "Estoque NÃO confirmado". Ações que alteram a loja ou sobrescrevem estoque pedem confirmação.
 
 ## Acessibilidade
