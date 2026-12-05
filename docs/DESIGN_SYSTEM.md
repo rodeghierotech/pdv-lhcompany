@@ -65,6 +65,8 @@ Na seção Conexão, os controles explicam o efeito de devolver produtos ao esto
 
 O estado dos avisos fica visível na seção Conexão, com ação para verificar novamente. O botão de ativação aparece para administradores quando a Nuvemshop confirma que faltam avisos.
 
+O card de indicadores usa duas, três ou seis colunas conforme a largura disponível. Divisórias separam as métricas, e os números ficam alinhados dentro de cada linha.
+
 Abas: Resumo, Produtos, Pendências, Pedidos online, Fila de estoque, Eventos (`role="tablist"`). Selos: verde = `confirmado pela loja`/processado, âmbar = pendente/enviando, vermelho = falha/conflito, cinza = ignorado/cancelado. Regra: o estoque só aparece como sincronizado quando a fila está vazia **e** há confirmação externa registrada; caso contrário o resumo exibe "Estoque NÃO confirmado". Ações que alteram a loja ou sobrescrevem estoque pedem confirmação.
 
 ## Acessibilidade

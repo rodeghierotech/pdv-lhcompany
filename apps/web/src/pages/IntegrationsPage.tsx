@@ -345,22 +345,30 @@ function Summary({ status }: { status: IntegrationStatus }) {
           )}
         </CardContent>
       </Card>
-      <Card>
-        <CardContent className="grid gap-3 pt-6 text-sm sm:grid-cols-3 lg:grid-cols-6">
-          {[
-            ['Variantes vinculadas', n.linkedVariants],
-            ['Sem vínculo', n.unlinkedVariants],
-            ['Pendências abertas', n.openIssues],
-            ['Estoque a enviar', n.outboxPending],
-            ['Envios com falha', n.outboxFailed],
-            ['Eventos com falha', n.eventsFailed],
-          ].map(([label, v]) => (
-            <div key={label as string}>
-              <p className="text-muted-foreground">{label}</p>
-              <p className="text-lg font-semibold">{v}</p>
+      <Card className="@container overflow-hidden">
+        <dl
+          aria-label="Indicadores da integração"
+          className="grid grid-cols-2 gap-px bg-border @min-[30rem]:grid-cols-3 @min-[56rem]:grid-cols-6"
+        >
+          {(
+            [
+              ['Variantes vinculadas', n.linkedVariants],
+              ['Sem vínculo', n.unlinkedVariants],
+              ['Pendências abertas', n.openIssues],
+              ['Estoque a enviar', n.outboxPending],
+              ['Envios com falha', n.outboxFailed],
+              ['Eventos com falha', n.eventsFailed],
+            ] as const
+          ).map(([label, count]) => (
+            <div
+              key={label}
+              className="flex min-w-0 flex-col gap-2 bg-card px-4 py-3 sm:px-5 sm:py-4"
+            >
+              <dt className="text-xs leading-4 font-medium text-muted-foreground">{label}</dt>
+              <dd className="mt-auto text-2xl leading-none font-semibold tabular-nums">{count}</dd>
             </div>
           ))}
-        </CardContent>
+        </dl>
       </Card>
     </div>
   );
