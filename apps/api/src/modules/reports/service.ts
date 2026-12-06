@@ -61,6 +61,92 @@ async function readOnly<T>(pool: pg.Pool, fn: (c: pg.PoolClient) => Promise<T>):
 
 const n = (v: unknown): number => Number(v ?? 0);
 
+const ONLINE_PAID =
+  "o.payment_status = 'paid' and o.status <> 'cancelled' and o.cancelled_at is null";
+const ONLINE_ACTIVITY_AT = 'coalesce(o.cancelled_at, o.paid_at, o.first_seen_at)';
+
+async function getOnlineOverview(db: Db, period: Period): Promise<ReportSummaryDTO['online']> {
+  const params = [period.from, period.to];
+  const paid = await many<{ date: string; cents: string; count: number; priced: number }>(
+    db,
+    `with paid as (
+        select (o.paid_at at time zone '${TZ}')::date as day,
+               sum(o.total_cents) as cents, count(*)::int as count, count(o.total_cents)::int as priced
+        from online_orders o where o.provider = 'nuvemshop' and ${ONLINE_PAID}
+          and ${inRange('o.paid_at')} group by 1
+      )
+      select to_char(days.day, 'YYYY-MM-DD') as date, coalesce(paid.cents, 0) as cents,
+             coalesce(paid.count, 0) as count, coalesce(paid.priced, 0) as priced
+      from generate_series($1::timestamp, $2::timestamp, interval '1 day') as days(day)
+      left join paid on paid.day = days.day::date order by days.day`,
+    params,
+  );
+  const activity = await one<{
+    pending: number;
+    cancelled: number;
+    refunded: number;
+    missing_date: number;
+  }>(
+    db,
+    `select
+       (count(*) filter (where state = 'pending'))::int as pending,
+       (count(*) filter (where state = 'cancelled'))::int as cancelled,
+       (count(*) filter (where state in ('refunded', 'partially_refunded')))::int as refunded,
+       (count(*) filter (where state = 'paid' and paid_at is null))::int as missing_date
+     from (
+       select o.paid_at, ${onlineOrderState()} as state
+       from online_orders o where o.provider = 'nuvemshop' and ${inRange(ONLINE_ACTIVITY_AT)}
+     ) classified`,
+    params,
+  );
+  const topItems = await many<ReportSummaryDTO['online']['topItems'][number]>(
+    db,
+    `select coalesce(v.id::text, 'nuvemshop:' || i.external_product_id || ':' || i.external_variant_id) as key,
+            coalesce(v.sku, min(i.sku)) as sku, p.name as "productName",
+            sum(i.quantity)::int as quantity
+       from online_orders o join online_order_items i on i.order_id = o.id
+       left join product_variants v on v.id = i.local_variant_id
+       left join products p on p.id = v.product_id
+       where o.provider = 'nuvemshop' and ${ONLINE_PAID} and ${inRange('o.paid_at')}
+       group by 1, v.sku, p.name order by quantity desc, key limit 10`,
+    params,
+  );
+  const recent = await many<ReportSummaryDTO['online']['recent'][number]>(
+    db,
+    `select o.id, coalesce(nullif(o.external_number, ''), o.external_order_id) as number,
+            ${ONLINE_ACTIVITY_AT} as at, ${onlineOrderState()} as status,
+            o.total_cents as "totalCents"
+       from online_orders o where o.provider = 'nuvemshop' and ${inRange(ONLINE_ACTIVITY_AT)}
+       order by at desc, o.id desc limit 10`,
+    params,
+  );
+  const salesCents = paid.reduce((sum, row) => sum + n(row.cents), 0);
+  const paidCount = paid.reduce((sum, row) => sum + row.count, 0);
+  const pricedCount = paid.reduce((sum, row) => sum + row.priced, 0);
+  return {
+    salesCents,
+    paidCount,
+    ticketAverageCents: pricedCount > 0 ? Math.round(salesCents / pricedCount) : 0,
+    missingTotalCount: paidCount - pricedCount,
+    missingPaymentDateCount: activity.missing_date,
+    pendingCount: activity.pending,
+    cancelledCount: activity.cancelled,
+    refundedCount: activity.refunded,
+    daily: paid.map((row) => ({ date: row.date, salesCents: n(row.cents), paidCount: row.count })),
+    topItems,
+    recent,
+  };
+}
+
+function onlineOrderState() {
+  return `case
+    when o.status = 'cancelled' or o.cancelled_at is not null then 'cancelled'
+    when o.payment_status in ('refunded', 'voided') then 'refunded'
+    when o.payment_status = 'partially_refunded' then 'partially_refunded'
+    when o.payment_status = 'paid' then 'paid'
+    else 'pending' end`;
+}
+
 // ---------------------------------------------------------------------------
 export async function getSummary(pool: pg.Pool, range: ReportRange): Promise<ReportSummaryDTO> {
   return readOnly(pool, async (db) => {
@@ -174,6 +260,10 @@ export async function getSummary(pool: pg.Pool, range: ReportRange): Promise<Rep
     const refunded = pay.reduce((s, x) => s + n(x.refunded), 0);
     const expTotal = expenses.reduce((s, x) => s + n(x.total), 0);
     const expReversed = expenses.reduce((s, x) => s + n(x.reversed), 0);
+    const online = await getOnlineOverview(db, { from, to });
+    const netCents = n(sales.gross) - n(cancelled.t) - n(returns.t);
+    const combinedCount = sales.valid_c + online.paidCount;
+    const combinedPricedCount = combinedCount - online.missingTotalCount;
 
     return {
       period: { from, to },
@@ -188,7 +278,7 @@ export async function getSummary(pool: pg.Pool, range: ReportRange): Promise<Rep
         cancelledCents: n(cancelled.t),
         returnsCount: returns.c,
         returnsCents: n(returns.t),
-        netCents: n(sales.gross) - n(cancelled.t) - n(returns.t),
+        netCents,
       },
       receipts: {
         byMethod,
@@ -220,6 +310,15 @@ export async function getSummary(pool: pg.Pool, range: ReportRange): Promise<Rep
         surplusCents: n(closed.surplus),
       },
       lowStockCount: low.c,
+      online,
+      combinedSales: {
+        netCents: netCents + online.salesCents,
+        count: combinedCount,
+        ticketAverageCents:
+          combinedPricedCount > 0
+            ? Math.round((n(sales.valid) + online.salesCents) / combinedPricedCount)
+            : 0,
+      },
     };
   });
 }

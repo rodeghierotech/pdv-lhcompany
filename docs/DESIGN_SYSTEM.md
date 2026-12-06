@@ -31,6 +31,7 @@ Button, Input, Label, Badge, Card, Table, Dialog, Toaster (sonner). Novos compon
 ## Padrões de interface
 
 - **Painel (`/painel`)**: KPIs com a definição visível (faturamento ≠ recebido); gráfico SVG de barras agrupadas com `role="img"` e `<title>` por dia; grids usam `min-w-0` nos filhos para tabelas rolarem dentro do cartão em telas estreitas.
+- **Canais no Painel**: Todos os canais mostra o total da loja com a composição PDV e Nuvemshop. PDV físico mostra o detalhamento da operação presencial. Nuvemshop mostra indicadores de pedidos sincronizados, gráfico por dia, quantidades por produto e pedidos recentes. Exportações da operação física são identificadas como PDV.
 
 - **Caixa (`/caixa`)**: três cartões separam _dinheiro na gaveta_, _faturamento_ (competência) e _recebimentos efetivos por modalidade_; o fechamento mostra a diferença ao vivo e exige justificativa. Badge no cabeçalho mostra o caixa aberto/fechado.
 - **Conta-corrente (`/clientes/:id`)**: saldo, vencido, limite e crédito disponível no topo; dívidas em aberto com botão _Receber_ por venda ou do saldo geral; recebimentos e pagamentos nunca são editados (apenas estornados).

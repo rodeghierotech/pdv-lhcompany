@@ -148,6 +148,62 @@ const summary = async (query = '') =>
   (await inject('GET', `/reports/summary${query}`, gerente())).json().summary;
 
 describe('resumo: faturamento ≠ recebimento', () => {
+  it('consolida pedidos online pagos sem alterar os recebimentos ou o caixa físico', async () => {
+    const before = await summary();
+    const orders = await ctx.pool.query<{ id: string; external_order_id: string }>(
+      `insert into online_orders (provider, external_order_id, status, payment_status, total_cents, paid_at)
+       values
+         ('nuvemshop', 'paid', 'closed', 'paid', 10000, now()),
+         ('nuvemshop', 'missing-total', 'closed', 'paid', null, now()),
+         ('nuvemshop', 'missing-date', 'closed', 'paid', 13000, null),
+         ('nuvemshop', 'cancelled', 'cancelled', 'paid', 20000, now()),
+         ('nuvemshop', 'partial', 'closed', 'partially_refunded', 30000, now()),
+         ('nuvemshop', 'refunded', 'closed', 'refunded', 30000, now()),
+         ('nuvemshop', 'pending', 'open', 'pending', 40000, null),
+         ('nuvemshop', 'previous', 'closed', 'paid', 50000, now() - interval '2 days'),
+         ('other', 'paid', 'closed', 'paid', 60000, now())
+       returning id, external_order_id`,
+    );
+    try {
+      const paidId = orders.rows.find((row) => row.external_order_id === 'paid')?.id;
+      await ctx.pool.query(
+        `insert into online_order_items
+           (order_id, external_item_key, external_product_id, external_variant_id, sku, quantity, local_variant_id)
+         values ($1, 'first', '1', '2', 'ONLINE', 2, $2), ($1, 'second', '1', '3', 'UNLINKED', 1, null)`,
+        [paidId, fx.A.id],
+      );
+      const result = await summary();
+      expect(result.online).toMatchObject({
+        salesCents: 10000,
+        paidCount: 2,
+        ticketAverageCents: 10000,
+        missingTotalCount: 1,
+        missingPaymentDateCount: 1,
+        cancelledCount: 1,
+        pendingCount: 1,
+        refundedCount: 2,
+        daily: [{ salesCents: 10000, paidCount: 2 }],
+        topItems: [
+          { key: fx.A.id, quantity: 2 },
+          { sku: 'UNLINKED', quantity: 1 },
+        ],
+      });
+      expect(result.online.recent).toHaveLength(7);
+      expect(result.combinedSales).toEqual({
+        netCents: before.sales.netCents + 10000,
+        count: before.sales.validCount + 2,
+        ticketAverageCents: 15000,
+      });
+      expect(result.cash).toEqual(before.cash);
+      expect(result.receipts).toEqual(before.receipts);
+      expect((await summary()).online).toEqual(result.online);
+    } finally {
+      await ctx.pool.query('delete from online_orders where id = any($1::uuid[])', [
+        orders.rows.map(({ id }) => id),
+      ]);
+    }
+  });
+
   it('apura faturamento, cancelamentos, devoluções, ticket médio e líquido', async () => {
     const s = (await summary()).sales;
     expect(s).toMatchObject({

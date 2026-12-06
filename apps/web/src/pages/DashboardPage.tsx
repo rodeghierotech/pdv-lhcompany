@@ -15,13 +15,36 @@ import { DailyChart } from '@/components/DailyChart';
 import { LEDGER_LABEL } from '@/components/CashSessionView';
 import { ErrorNotice, PageHeader } from '@/components/shared';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, Table, Td, Th } from '@/components/ui/display';
+import {
+  Badge,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Table,
+  Td,
+  Th,
+} from '@/components/ui/display';
 import { Input } from '@/components/ui/form';
 import { api, apiDownload } from '@/lib/api';
 import { describeApiError } from '@/lib/errors';
 import { PERIOD_LABEL, presetRange } from '@/lib/periods';
 import type { PeriodPreset } from '@/lib/periods';
 import { formatDateOnly, formatDateTime } from '@/lib/utils';
+
+const CHANNELS = [
+  { value: 'all', label: 'Todos os canais' },
+  { value: 'pdv', label: 'PDV físico' },
+  { value: 'online', label: 'Nuvemshop' },
+] as const;
+type Channel = (typeof CHANNELS)[number]['value'];
+const ORDER_STATUS_LABEL = {
+  paid: 'Pago',
+  pending: 'Pagamento não confirmado',
+  cancelled: 'Cancelado',
+  refunded: 'Estornado ou reembolsado',
+  partially_refunded: 'Reembolso parcial',
+};
 
 function Kpi({
   label,
@@ -33,7 +56,7 @@ function Kpi({
   label: string;
   value: string;
   sub?: string;
-  testId: string;
+  testId?: string;
   tone?: 'warning' | 'destructive';
 }) {
   return (
@@ -52,7 +75,135 @@ function Kpi({
   );
 }
 
+function OnlineOverview({ online }: { online: ReportSummaryDTO['online'] }) {
+  return (
+    <section aria-labelledby="online-report-title" className="space-y-4">
+      <div>
+        <h2 id="online-report-title" className="text-lg font-semibold">
+          Nuvemshop
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Faturamento baseado nos pedidos pagos sincronizados, pela data do pagamento.
+        </p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 [&>*]:min-w-0">
+        <Kpi
+          label="Faturamento online"
+          value={formatBRL(online.salesCents)}
+          testId="kpi-online-sales"
+        />
+        <Kpi label="Pedidos pagos" value={String(online.paidCount)} testId="kpi-online-count" />
+        <Kpi label="Ticket médio online" value={formatBRL(online.ticketAverageCents)} />
+        <Kpi
+          label="Pedidos fora do faturamento"
+          value={String(online.pendingCount + online.cancelledCount + online.refundedCount)}
+          sub={`${online.pendingCount} sem pagamento confirmado · ${online.cancelledCount} cancelado(s) · ${online.refundedCount} com estorno ou reembolso`}
+        />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        O total online exclui pedidos cancelados e pedidos com estorno ou reembolso, inclusive
+        parcial. Taxas, repasses e valores reembolsados não estão disponíveis neste relatório.
+      </p>
+      {(online.missingTotalCount > 0 || online.missingPaymentDateCount > 0) && (
+        <p className="text-sm text-warning">
+          {online.missingTotalCount} pedido(s) pago(s) sem total e {online.missingPaymentDateCount}{' '}
+          sem data de pagamento. O faturamento usa apenas pedidos com data e valor informados.
+        </p>
+      )}
+      <Card>
+        <CardHeader>
+          <CardTitle>Faturamento online por dia</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <DailyChart
+            showReceipts={false}
+            salesLabel="Pedidos pagos"
+            items={online.daily.map((point) => ({
+              date: point.date,
+              grossCents: point.salesCents,
+              salesCount: point.paidCount,
+              adjustmentsCents: 0,
+              receivedNetCents: 0,
+            }))}
+          />
+        </CardContent>
+      </Card>
+      <div className="grid gap-4 xl:grid-cols-2 [&>*]:min-w-0">
+        <Card>
+          <CardHeader>
+            <CardTitle>Produtos mais vendidos online</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Produto</Th>
+                  <Th className="text-right">Quantidade</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {online.topItems.map((item) => (
+                  <tr key={item.key}>
+                    <Td>
+                      {item.productName ??
+                        item.sku ??
+                        `Variante online #${item.key.split(':').at(-1)}`}
+                      {item.productName && item.sku && (
+                        <span className="block text-xs text-muted-foreground">{item.sku}</span>
+                      )}
+                    </Td>
+                    <Td className="text-right">{item.quantity}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+            {online.topItems.length === 0 && (
+              <p className="mt-2 text-sm text-muted-foreground">
+                Sem produtos vendidos no período.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Pedidos online recentes</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {online.recent.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Sem pedidos sincronizados no período.</p>
+            ) : (
+              <ul className="divide-y text-sm">
+                {online.recent.map((order) => (
+                  <li
+                    key={order.id}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="wrap-break-word font-medium">Pedido #{order.number}</p>
+                      <p className="text-xs text-muted-foreground">{formatDateTime(order.at)}</p>
+                    </div>
+                    <Badge variant={order.status === 'paid' ? 'success' : 'secondary'}>
+                      {ORDER_STATUS_LABEL[order.status]}
+                    </Badge>
+                    <span className="tabular-nums">
+                      {order.totalCents === null
+                        ? 'Valor indisponível'
+                        : formatBRL(order.totalCents)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </section>
+  );
+}
+
 export function DashboardPage() {
+  const [channel, setChannel] = useState<Channel>('all');
+  const showPdv = channel !== 'online';
   const [preset, setPreset] = useState<PeriodPreset | 'custom'>('hoje');
   const [range, setRange] = useState(() => presetRange('hoje'));
   const valid = range.from !== '' && range.to !== '' && range.from <= range.to;
@@ -66,26 +217,28 @@ export function DashboardPage() {
   const daily = useQuery({
     queryKey: ['reports', 'daily', query],
     queryFn: () => api<{ items: DailyPointDTO[] }>('/reports/daily', { query: query! }),
-    enabled: !!query,
+    enabled: !!query && showPdv,
   });
   const top = useQuery({
     queryKey: ['reports', 'top', query],
     queryFn: () =>
       api<{ items: TopProductDTO[] }>('/reports/top-products', { query: { ...query!, limit: 10 } }),
-    enabled: !!query,
+    enabled: !!query && showPdv,
   });
   const sellers = useQuery({
     queryKey: ['reports', 'sellers', query],
     queryFn: () => api<{ items: SellerReportDTO[] }>('/reports/sellers', { query: query! }),
-    enabled: !!query,
+    enabled: !!query && showPdv,
   });
   const recent = useQuery({
     queryKey: ['reports', 'recent'],
     queryFn: () => api<{ items: RecentMovementDTO[] }>('/reports/recent'),
+    enabled: showPdv,
     refetchInterval: 30_000,
   });
 
   const s = summary.data?.summary;
+  const combined = channel === 'all' && s?.online ? s.combinedSales : undefined;
   const choose = (p: PeriodPreset) => {
     setPreset(p);
     setRange(presetRange(p));
@@ -104,27 +257,44 @@ export function DashboardPage() {
       <PageHeader
         title="Painel"
         actions={
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!query}
-              onClick={() => void exportCsv('sales')}
-            >
-              <Download /> Vendas (CSV)
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!query}
-              onClick={() => void exportCsv('payments')}
-            >
-              <Download /> Pagamentos (CSV)
-            </Button>
-          </>
+          showPdv && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!query}
+                onClick={() => void exportCsv('sales')}
+              >
+                <Download /> Vendas (CSV)
+                {channel === 'all' && <span className="text-xs">· PDV</span>}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!query}
+                onClick={() => void exportCsv('payments')}
+              >
+                <Download /> Pagamentos (CSV)
+                {channel === 'all' && <span className="text-xs">· PDV</span>}
+              </Button>
+            </>
+          )
         }
       />
 
+      <div role="group" aria-label="Canal de venda" className="mb-4 flex flex-wrap gap-2">
+        {CHANNELS.map(({ value, label }) => (
+          <Button
+            key={value}
+            size="sm"
+            variant={channel === value ? 'default' : 'outline'}
+            aria-pressed={channel === value}
+            onClick={() => setChannel(value)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
       <div className="mb-4 flex flex-wrap items-end gap-2">
         {(Object.keys(PERIOD_LABEL) as PeriodPreset[]).map((p) => (
           <Button
@@ -136,11 +306,11 @@ export function DashboardPage() {
             {PERIOD_LABEL[p]}
           </Button>
         ))}
-        <div className="flex items-center gap-2">
+        <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
           <Input
             aria-label="De"
             type="date"
-            className="h-9 w-40"
+            className="h-9 min-w-0 flex-1 sm:w-40 sm:flex-none"
             value={range.from}
             onChange={(e) => {
               setPreset('custom');
@@ -150,7 +320,7 @@ export function DashboardPage() {
           <Input
             aria-label="Até"
             type="date"
-            className="h-9 w-40"
+            className="h-9 min-w-0 flex-1 sm:w-40 sm:flex-none"
             value={range.to}
             onChange={(e) => {
               setPreset('custom');
@@ -164,28 +334,42 @@ export function DashboardPage() {
           Período inválido: o fim deve ser igual ou posterior ao início.
         </p>
       )}
-      <ErrorNotice error={summary.error ?? daily.error ?? top.error ?? sellers.error} />
+      <ErrorNotice
+        error={summary.error ?? (showPdv ? (daily.error ?? top.error ?? sellers.error) : null)}
+      />
 
-      {s && (
+      {s && showPdv && (
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 [&>*]:min-w-0">
             <Kpi
               testId="kpi-net-sales"
-              label="Faturamento líquido"
-              value={formatBRL(s.sales.netCents)}
-              sub={`Bruto ${formatBRL(s.sales.grossCents)} − cancel. ${formatBRL(s.sales.cancelledCents)} − devol. ${formatBRL(s.sales.returnsCents)}`}
+              label={combined ? 'Faturamento da loja' : 'Faturamento líquido do PDV'}
+              value={formatBRL(combined?.netCents ?? s.sales.netCents)}
+              sub={
+                combined
+                  ? `PDV ${formatBRL(s.sales.netCents)} · Nuvemshop ${formatBRL(s.online.salesCents)}`
+                  : `Bruto ${formatBRL(s.sales.grossCents)} − cancel. ${formatBRL(s.sales.cancelledCents)} − devol. ${formatBRL(s.sales.returnsCents)}`
+              }
             />
             <Kpi
               testId="kpi-received"
-              label="Recebido (líquido)"
+              label="Recebido no PDV (líquido)"
               value={formatBRL(s.receipts.netCents)}
               sub={`Vendas ${formatBRL(s.receipts.salesCents)} · fiado ${formatBRL(s.receipts.debtCents)} · estornos −${formatBRL(s.receipts.refundedCents)}`}
             />
             <Kpi
               testId="kpi-count"
               label="Vendas · ticket médio"
-              value={`${s.sales.validCount} · ${formatBRL(s.sales.ticketAverageCents)}`}
-              sub={`${s.sales.count - s.sales.validCount} cancelada(s) · desconto ${formatBRL(s.sales.discountCents)}`}
+              value={
+                combined
+                  ? `${combined.count} · ${formatBRL(combined.ticketAverageCents)}`
+                  : `${s.sales.validCount} · ${formatBRL(s.sales.ticketAverageCents)}`
+              }
+              sub={
+                combined
+                  ? `${s.sales.validCount} no PDV · ${s.online.paidCount} na Nuvemshop`
+                  : `${s.sales.count - s.sales.validCount} cancelada(s) · desconto ${formatBRL(s.sales.discountCents)}`
+              }
             />
             <Kpi
               testId="kpi-open-debts"
@@ -196,14 +380,13 @@ export function DashboardPage() {
             />
           </div>
           <p className="text-xs text-muted-foreground">
-            Faturamento = vendas feitas no período, pagas ou não. Recebido = dinheiro, PIX e cartão
-            que de fato entraram (inclui fiado quitado e desconta estornos). O fiado em aberto é a
-            diferença entre os dois ao longo do tempo.
+            O faturamento do PDV inclui vendas a prazo. O recebido no PDV inclui pagamentos de
+            vendas e de fiado, descontados os estornos.
           </p>
 
           <Card>
             <CardHeader>
-              <CardTitle>Por dia</CardTitle>
+              <CardTitle>PDV físico por dia</CardTitle>
             </CardHeader>
             <CardContent>{daily.data && <DailyChart items={daily.data.items} />}</CardContent>
           </Card>
@@ -211,7 +394,7 @@ export function DashboardPage() {
           <div className="grid gap-4 xl:grid-cols-2 [&>*]:min-w-0">
             <Card>
               <CardHeader>
-                <CardTitle>Recebimentos por forma de pagamento</CardTitle>
+                <CardTitle>Recebimentos do PDV por forma de pagamento</CardTitle>
               </CardHeader>
               <CardContent>
                 <Table>
@@ -267,7 +450,7 @@ export function DashboardPage() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Produtos mais vendidos</CardTitle>
+                <CardTitle>Produtos mais vendidos no PDV</CardTitle>
               </CardHeader>
               <CardContent>
                 <Table>
@@ -398,49 +581,60 @@ export function DashboardPage() {
         </div>
       )}
 
-      <Card className="mt-4">
-        <CardHeader>
-          <CardTitle>Movimentações recentes</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ErrorNotice error={recent.error} />
-          <ul className="divide-y text-sm">
-            {recent.data?.items.map((m) => (
-              <li
-                key={`${m.type}-${m.id}`}
-                className="flex items-center justify-between gap-3 py-2"
-              >
-                <div className="min-w-0">
-                  <p>
-                    {LEDGER_LABEL[m.type]}
-                    {m.method &&
-                      ` · ${PAYMENT_METHOD_LABEL[m.method as keyof typeof PAYMENT_METHOD_LABEL]}`}
-                    {m.saleId && (
-                      <>
-                        {' · '}
-                        <Link
-                          className="underline-offset-2 hover:underline"
-                          to={`/vendas/${m.saleId}`}
-                        >
-                          venda #{m.saleNumber}
-                        </Link>
-                      </>
-                    )}
-                  </p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {formatDateTime(m.at)} · {m.operatorName}
-                    {m.description ? ` · ${m.description}` : ''}
-                  </p>
-                </div>
-                <span className="shrink-0 tabular-nums">{formatBRL(m.amountCents)}</span>
-              </li>
-            ))}
-            {recent.data?.items.length === 0 && (
-              <li className="py-4 text-muted-foreground">Sem movimentações.</li>
-            )}
-          </ul>
-        </CardContent>
-      </Card>
+      {s?.online && channel !== 'pdv' && (
+        <div className={showPdv ? 'mt-6' : undefined}>
+          <OnlineOverview online={s.online} />
+        </div>
+      )}
+      {s && !s.online && channel !== 'pdv' && (
+        <p className="mt-4 text-sm text-muted-foreground">Relatório da Nuvemshop indisponível.</p>
+      )}
+
+      {showPdv && (
+        <Card className="mt-4">
+          <CardHeader>
+            <CardTitle>Movimentações recentes</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ErrorNotice error={recent.error} />
+            <ul className="divide-y text-sm">
+              {recent.data?.items.map((m) => (
+                <li
+                  key={`${m.type}-${m.id}`}
+                  className="flex items-center justify-between gap-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <p>
+                      {LEDGER_LABEL[m.type]}
+                      {m.method &&
+                        ` · ${PAYMENT_METHOD_LABEL[m.method as keyof typeof PAYMENT_METHOD_LABEL]}`}
+                      {m.saleId && (
+                        <>
+                          {' · '}
+                          <Link
+                            className="underline-offset-2 hover:underline"
+                            to={`/vendas/${m.saleId}`}
+                          >
+                            venda #{m.saleNumber}
+                          </Link>
+                        </>
+                      )}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {formatDateTime(m.at)} · {m.operatorName}
+                      {m.description ? ` · ${m.description}` : ''}
+                    </p>
+                  </div>
+                  <span className="shrink-0 tabular-nums">{formatBRL(m.amountCents)}</span>
+                </li>
+              ))}
+              {recent.data?.items.length === 0 && (
+                <li className="py-4 text-muted-foreground">Sem movimentações.</li>
+              )}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
       {s && (
         <p className="mt-2 text-xs text-muted-foreground">
           Período: {formatDateOnly(s.period.from)} a {formatDateOnly(s.period.to)} (fuso da loja).

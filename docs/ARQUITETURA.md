@@ -102,6 +102,8 @@ Na interface, “Ativar avisos automáticos” é o nome da ação administrativ
 
 A consulta de status dos avisos é uma leitura separada do resumo da integração. Ela compara as assinaturas da loja para o endereço deste PDV com os eventos esperados e informa se a configuração está completa, parcial ou ausente, sem criar assinaturas.
 
+O relatório do Painel lê pedidos sincronizados em `online_orders` e `online_order_items` no mesmo snapshot do resumo do PDV. Para faturamento online, usa a data do pagamento no fuso da loja, exclui cancelamentos e reembolsos, inclusive parciais, e sinaliza pedidos pagos sem data ou valor. O ticket médio usa apenas pedidos com valor conhecido. As quantidades por variante vêm dos itens vinculados ou identificados na Nuvemshop. Recebimentos, gaveta, despesas, fiado e CSVs do PDV continuam usando os registros financeiros locais.
+
 **Fonte da verdade por campo**
 
 | Dado                                   | Fonte                            | Fluxo                                                                                      |

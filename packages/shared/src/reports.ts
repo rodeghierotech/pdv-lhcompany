@@ -82,6 +82,26 @@ export interface ReportSummaryDTO {
     surplusCents: number;
   };
   lowStockCount: number;
+  online: {
+    salesCents: number;
+    paidCount: number;
+    ticketAverageCents: number;
+    missingTotalCount: number;
+    missingPaymentDateCount: number;
+    pendingCount: number;
+    cancelledCount: number;
+    refundedCount: number;
+    daily: { date: string; salesCents: number; paidCount: number }[];
+    topItems: { key: string; sku: string | null; productName: string | null; quantity: number }[];
+    recent: {
+      id: string;
+      number: string;
+      at: string;
+      status: 'paid' | 'pending' | 'cancelled' | 'refunded' | 'partially_refunded';
+      totalCents: number | null;
+    }[];
+  };
+  combinedSales: { netCents: number; count: number; ticketAverageCents: number };
 }
 
 export interface DailyPointDTO {

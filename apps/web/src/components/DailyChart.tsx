@@ -3,7 +3,15 @@ import type { DailyPointDTO } from '@pdv/shared';
 import { formatDateOnly } from '@/lib/utils';
 
 /** Barras agrupadas por dia: faturamento (vendas feitas) × recebido líquido. SVG sem dependências. */
-export function DailyChart({ items }: { items: DailyPointDTO[] }) {
+export function DailyChart({
+  items,
+  salesLabel = 'Faturamento (vendas feitas)',
+  showReceipts = true,
+}: {
+  items: DailyPointDTO[];
+  salesLabel?: string;
+  showReceipts?: boolean;
+}) {
   const W = 720;
   const H = 200;
   const pad = { l: 8, r: 8, t: 8, b: 22 };
@@ -17,7 +25,7 @@ export function DailyChart({ items }: { items: DailyPointDTO[] }) {
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"
-        aria-label="Faturamento e recebimento por dia"
+        aria-label={showReceipts ? 'Faturamento e recebimento por dia' : salesLabel + ' por dia'}
         className="h-52 w-full"
       >
         <line
@@ -34,24 +42,27 @@ export function DailyChart({ items }: { items: DailyPointDTO[] }) {
           return (
             <g key={i.date}>
               <title>
-                {`${formatDateOnly(i.date)} · vendas ${formatBRL(i.grossCents)} (${i.salesCount}) · recebido líquido ${formatBRL(i.receivedNetCents)}`}
+                {`${formatDateOnly(i.date)} · ${salesLabel} ${formatBRL(i.grossCents)} (${i.salesCount})`}
+                {showReceipts && ` · recebido líquido ${formatBRL(i.receivedNetCents)}`}
               </title>
               <rect
-                x={cx - bar - 1}
+                x={showReceipts ? cx - bar - 1 : cx - bar / 2}
                 y={base - h(i.grossCents)}
                 width={bar}
                 height={h(i.grossCents)}
                 rx="2"
                 className="fill-primary"
               />
-              <rect
-                x={cx + 1}
-                y={base - h(i.receivedNetCents)}
-                width={bar}
-                height={h(i.receivedNetCents)}
-                rx="2"
-                className="fill-success"
-              />
+              {showReceipts && (
+                <rect
+                  x={cx + 1}
+                  y={base - h(i.receivedNetCents)}
+                  width={bar}
+                  height={h(i.receivedNetCents)}
+                  rx="2"
+                  className="fill-success"
+                />
+              )}
               {idx % every === 0 && (
                 <text
                   x={cx}
@@ -69,11 +80,13 @@ export function DailyChart({ items }: { items: DailyPointDTO[] }) {
       </svg>
       <figcaption className="mt-1 flex gap-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
-          <span className="size-2.5 rounded-sm bg-primary" /> Faturamento (vendas feitas)
+          <span className="size-2.5 rounded-sm bg-primary" /> {salesLabel}
         </span>
-        <span className="flex items-center gap-1.5">
-          <span className="size-2.5 rounded-sm bg-success" /> Recebido líquido
-        </span>
+        {showReceipts && (
+          <span className="flex items-center gap-1.5">
+            <span className="size-2.5 rounded-sm bg-success" /> Recebido líquido
+          </span>
+        )}
       </figcaption>
     </figure>
   );
