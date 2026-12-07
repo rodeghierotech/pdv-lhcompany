@@ -28,6 +28,7 @@ Legenda: ✅ implementado e verificado · 🟡 parcial · ⬜ não iniciado · �
 - [x] Temas claro e escuro com preferência salva no navegador e botão na sidebar desktop e no menu Mais do celular. Implementado no ambiente de desenvolvimento.
 - [x] Botão com logo e crédito da Rodeghiero Tech no rodapé da sidebar e do menu Mais, com link para o Instagram. Implementado no código local.
 - [x] Identidade visual da LH Company no tema do PDV, no login, na navegação e nos ícones da PWA.
+- [x] Login com formulário centralizado, adaptação aos temas e controle de visibilidade da senha. Implementado localmente.
 - [x] Fluxo de venda em três etapas (Carrinho, Cliente e Pagamento) no desktop e no mobile.
 - [x] Modais de cadastro rápido de cliente e desconto geral na tela Vender.
 - [x] Modais para cadastro de produtos, abertura de caixa, edição de limites, pendências e confirmações de integração e estoque.
