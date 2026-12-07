@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { formatBRL } from '@pdv/shared';
 import type { SyncConflictDTO, SyncResultDTO } from '@pdv/shared';
 import { ErrorNotice } from '@/components/shared';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { SyncBadge } from '@/components/SyncBadge';
 import { Button } from '@/components/ui/button';
 import { Badge, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/display';
@@ -126,9 +127,14 @@ export function SyncPage() {
   const { can } = useAuth();
   const { online, pending, syncing, syncNow, grantExpiresAt, grantValid, catalogAt, lastSyncAt } =
     useOffline();
-  const [ops, setOps] = useState<LocalOperation[]>([]);
+  const [ops, setOps] = useState<LocalOperation[]>();
+  const [opsError, setOpsError] = useState<unknown>(null);
   useEffect(() => {
-    const load = () => void listOperations().then(setOps);
+    const load = () =>
+      void listOperations().then((items) => {
+        setOps(items);
+        setOpsError(null);
+      }, setOpsError);
     load();
     return subscribeQueue(load);
   }, []);
@@ -188,13 +194,15 @@ export function SyncPage() {
           <CardTitle>Vendas deste aparelho</CardTitle>
         </CardHeader>
         <CardContent>
-          {ops.length === 0 ? (
+          <ErrorNotice error={opsError} />
+          {!ops && !opsError && <LoadingSkeleton label="Carregando vendas neste aparelho" />}
+          {ops?.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
               Nenhuma venda offline registrada neste aparelho.
             </p>
           ) : (
             <ul className="divide-y">
-              {ops.map((o) => (
+              {ops?.map((o) => (
                 <li
                   key={o.operationId}
                   className="flex flex-wrap items-start justify-between gap-2 py-3"
@@ -229,6 +237,7 @@ export function SyncPage() {
           </CardHeader>
           <CardContent>
             {issues.error && <ErrorNotice error={issues.error} />}
+            {issues.isLoading && <LoadingSkeleton label="Carregando conflitos de sincronização" />}
             {issues.data?.items.length === 0 && (
               <p className="py-6 text-center text-sm text-muted-foreground">Nada pendente.</p>
             )}

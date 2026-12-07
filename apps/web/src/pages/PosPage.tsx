@@ -19,6 +19,7 @@ import type {
 } from '@pdv/shared';
 import { CustomerPicker } from '@/components/CustomerPicker';
 import { ErrorNotice } from '@/components/shared';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Badge, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/display';
@@ -572,6 +573,9 @@ export function PosPage() {
                 autoFocus
               />
             </div>
+            {q && results.isLoading && (
+              <LoadingSkeleton className="mt-2" label="Buscando produtos" />
+            )}
             {q && results.data && (
               <Card className="mt-2 max-h-72 overflow-y-auto">
                 {results.data.items.length === 0 ? (

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmAction } from '@/components/ConfirmAction';
 import { ErrorNotice, PageHeader } from '@/components/shared';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Badge, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/display';
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/dialog';
@@ -448,6 +449,7 @@ function Products() {
           catálogo e preço = PDV (não são enviados).
         </p>
         {list.error && <ErrorNotice error={list.error} />}
+        {list.isLoading && <LoadingSkeleton label="Carregando produtos da integração" />}
         <ul className="divide-y">
           {list.data?.items.map((r) => (
             <li
@@ -627,6 +629,7 @@ function Issues() {
       </CardHeader>
       <CardContent>
         {q.error && <ErrorNotice error={q.error} />}
+        {q.isLoading && <LoadingSkeleton label="Carregando dados da integração" />}
         <ul className="divide-y">
           {q.data?.items.map((i) => (
             <IssueItem key={i.id} issue={i} />
@@ -654,6 +657,7 @@ function Orders() {
       </CardHeader>
       <CardContent>
         {q.error && <ErrorNotice error={q.error} />}
+        {q.isLoading && <LoadingSkeleton label="Carregando dados da integração" />}
         <ul className="divide-y text-sm">
           {q.data?.items.map((o) => (
             <li key={o.id} className="py-2">
@@ -698,6 +702,7 @@ function Outbox() {
       </CardHeader>
       <CardContent>
         {q.error && <ErrorNotice error={q.error} />}
+        {q.isLoading && <LoadingSkeleton label="Carregando dados da integração" />}
         <ul className="divide-y text-sm">
           {q.data?.items.map((o) => (
             <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -750,6 +755,7 @@ function Events() {
       </CardHeader>
       <CardContent>
         {q.error && <ErrorNotice error={q.error} />}
+        {q.isLoading && <LoadingSkeleton label="Carregando dados da integração" />}
         <ul className="divide-y text-sm">
           {q.data?.items.map((e) => (
             <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -808,6 +814,7 @@ export function IntegrationsPage() {
           </Button>
         ))}
       </div>
+      {tab === 'resumo' && status.isLoading && <LoadingSkeleton label="Carregando conexão" />}
       {tab === 'resumo' && status.data && <Summary status={status.data} />}
       {tab === 'produtos' && <Products />}
       {tab === 'pendencias' && <Issues />}

@@ -5,6 +5,7 @@ import { formatBRL } from '@pdv/shared';
 import type { OpenDebtDTO, Paginated } from '@pdv/shared';
 import { ReceiveDialog } from '@/components/ReceiveDialog';
 import { ErrorNotice, PageHeader } from '@/components/shared';
+import { TableSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Badge, Card, Table, Td, Th } from '@/components/ui/display';
 import { Dialog } from '@/components/ui/dialog';
@@ -25,7 +26,7 @@ export function DebtsPage() {
     page,
     pageSize: 20,
   };
-  const { data, error } = useQuery({
+  const { data, error, isLoading } = useQuery({
     queryKey: ['debts', query],
     queryFn: () => api<Paginated<OpenDebtDTO>>('/debts', { query }),
     placeholderData: keepPreviousData,
@@ -71,6 +72,7 @@ export function DebtsPage() {
             </tr>
           </thead>
           <tbody>
+            {isLoading && <TableSkeleton columns={6} />}
             {data?.items.map((d) => (
               <tr key={d.saleId}>
                 <Td>

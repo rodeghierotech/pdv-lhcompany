@@ -22,6 +22,8 @@ Interface para atendimento no balcão: densa o suficiente para ser rápida, calm
 
 O monograma fornecido pela LH Company aparece no login, na navegação e nos ícones da PWA. O azul do monograma orienta as ações principais, o foco e as superfícies de destaque. O nome da loja vem de `VITE_STORE_NAME` e as cores são definidas por variáveis CSS.
 
+Os carregamentos iniciais usam skeletons para cards, listas, tabelas e campos. A animação respeita a preferência por movimento reduzido e o carregamento tem uma mensagem acessível. Dados existentes ficam visíveis durante a atualização em segundo plano. Botões de ação mantêm feedback próprio ao registrar alterações.
+
 Tipografia: sistema (`ui-sans-serif`), números tabulares (`tabular-nums`) em valores e quantidades. Moeda sempre via `formatBRL` (`packages/shared`).
 
 ## Componentes (`apps/web/src/components/ui`, padrão shadcn/ui)
@@ -31,7 +33,7 @@ Button, Input, Label, Badge, Card, Table, Dialog, Toaster (sonner). Novos compon
 ## Padrões de interface
 
 - **Painel (`/painel`)**: KPIs com a definição visível (faturamento ≠ recebido); gráfico SVG de barras agrupadas com `role="img"` e `<title>` por dia; grids usam `min-w-0` nos filhos para tabelas rolarem dentro do cartão em telas estreitas.
-- **Login**: cartão central com a marca da loja, campos de e-mail e senha e ação de entrar. O controle de visibilidade da senha tem um rótulo acessível e os campos usam as cores do tema.
+- **Login**: cartão central com a marca da loja, campos de e-mail e senha e ação de entrar. O campo mantém o rótulo acessível “Senha” e o controle alterna entre “Mostrar senha” e “Ocultar senha”. Os campos usam as cores do tema.
 - **Canais no Painel**: Todos os canais mostra o total da loja com a composição PDV e Nuvemshop. PDV físico mostra o detalhamento da operação presencial. Nuvemshop mostra indicadores de pedidos sincronizados, gráfico por dia, quantidades por produto e pedidos recentes. Exportações da operação física são identificadas como PDV.
 
 - **Caixa (`/caixa`)**: três cartões separam _dinheiro na gaveta_, _faturamento_ (competência) e _recebimentos efetivos por modalidade_; o fechamento mostra a diferença ao vivo e exige justificativa. Badge no cabeçalho mostra o caixa aberto/fechado.

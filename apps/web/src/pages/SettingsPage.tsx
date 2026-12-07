@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import type { DiscountLimitDTO } from '@pdv/shared';
 import { ErrorNotice, PageHeader } from '@/components/shared';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/display';
@@ -97,7 +98,7 @@ function LimitRow({ item }: { item: DiscountLimitDTO }) {
 }
 
 export function SettingsPage() {
-  const { data, error } = useQuery({
+  const { data, error, isLoading } = useQuery({
     queryKey: ['discount-limits'],
     queryFn: () => api<{ items: DiscountLimitDTO[] }>('/settings/discount-limits'),
   });
@@ -111,6 +112,7 @@ export function SettingsPage() {
         </CardHeader>
         <CardContent>
           <ErrorNotice error={error} />
+          {isLoading && <LoadingSkeleton label="Carregando limites de desconto" />}
           <ul className="divide-y">
             {data?.items.map((i) => (
               <LimitRow key={i.role} item={i} />

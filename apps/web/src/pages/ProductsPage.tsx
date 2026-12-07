@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { CategoryDTO, Paginated, ProductDTO } from '@pdv/shared';
 import { ErrorNotice, PageHeader } from '@/components/shared';
+import { TableSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import { Badge, Card, Table, Td, Th } from '@/components/ui/display';
@@ -102,6 +103,7 @@ export function ProductsPage() {
             </tr>
           </thead>
           <tbody>
+            {products.isLoading && <TableSkeleton columns={5} />}
             {data?.items.map((p) => (
               <tr key={p.id} className="hover:bg-accent/50">
                 <Td>
@@ -127,13 +129,6 @@ export function ProductsPage() {
               <tr>
                 <Td colSpan={5} className="py-10 text-center text-muted-foreground">
                   Nenhum produto encontrado.
-                </Td>
-              </tr>
-            )}
-            {!data && products.isLoading && (
-              <tr>
-                <Td colSpan={5} className="py-10 text-center text-muted-foreground">
-                  Carregando…
                 </Td>
               </tr>
             )}

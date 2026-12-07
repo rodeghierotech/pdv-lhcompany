@@ -32,7 +32,7 @@ test('vendedor não acessa a integração', async ({ page, request }) => {
   expect(created.ok(), await created.text()).toBeTruthy();
   await page.goto('/login');
   await page.getByLabel(/e-?mail/i).fill(email);
-  await page.getByLabel(/senha/i).fill(password);
+  await page.getByLabel('Senha', { exact: true }).fill(password);
   await page.getByRole('button', { name: /entrar/i }).click();
   await page.waitForURL('**/vender');
   await expect(page.getByRole('link', { name: 'Integrações' })).toHaveCount(0);

@@ -7,6 +7,7 @@ import { formatBRL, PAYMENT_METHOD_LABEL, PAYMENT_METHODS, parseBRLToCents } fro
 import type { PaymentMethod, ReturnPreviewDTO, SaleDTO } from '@pdv/shared';
 import { PaymentStatusBadge, SaleStatusBadge } from '@/components/SaleBadges';
 import { ErrorNotice, PageHeader } from '@/components/shared';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, Table, Td, Th } from '@/components/ui/display';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -195,6 +196,7 @@ function ReturnDialog({ sale, onClose }: { sale: SaleDTO; onClose: () => void })
           </tbody>
         </Table>
         <ErrorNotice error={preview.error} />
+        {preview.isLoading && <LoadingSkeleton label="Carregando prévia da devolução" />}
         {p && (
           <dl className="space-y-1 rounded-md bg-muted p-3 text-sm">
             <div className="flex justify-between">
@@ -351,7 +353,7 @@ export function SaleDetailPage() {
   const { id } = useParams();
   const { can } = useAuth();
   const [dialog, setDialog] = useState<'cancel' | 'return' | 'receive' | 'due' | null>(null);
-  const { data, error } = useQuery({
+  const { data, error, isLoading } = useQuery({
     queryKey: ['sale', id],
     queryFn: () => api<{ sale: SaleDTO }>(`/sales/${id}`),
   });
@@ -388,6 +390,7 @@ export function SaleDetailPage() {
         }
       />
       <ErrorNotice error={error} />
+      {isLoading && <LoadingSkeleton label="Carregando venda" />}
       {sale && (
         <div className="space-y-4">
           <Card>

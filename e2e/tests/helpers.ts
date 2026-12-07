@@ -80,7 +80,7 @@ export async function createStockedVariantFull(
 export async function login(page: Page): Promise<void> {
   await page.goto('/login');
   await page.getByLabel(/e-?mail/i).fill(ADMIN_EMAIL);
-  await page.getByLabel(/senha/i).fill(ADMIN_PASSWORD);
+  await page.getByLabel('Senha', { exact: true }).fill(ADMIN_PASSWORD);
   await page.getByRole('button', { name: /entrar/i }).click();
   await page.waitForURL('**/vender');
 }

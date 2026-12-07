@@ -16,7 +16,7 @@ const BRL = (v: string) => new RegExp(v.replace(/ /g, '\\s'));
 async function loginAs(page: Page, email: string, password: string) {
   await page.goto('/login');
   await page.getByLabel(/e-?mail/i).fill(email);
-  await page.getByLabel(/senha/i).fill(password);
+  await page.getByLabel('Senha', { exact: true }).fill(password);
   await page.getByRole('button', { name: /entrar/i }).click();
   await page.waitForURL('**/vender');
 }

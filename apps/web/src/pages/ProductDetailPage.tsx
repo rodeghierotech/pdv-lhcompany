@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { formatBRL } from '@pdv/shared';
 import type { ProductDTO, VariantDTO } from '@pdv/shared';
 import { ErrorNotice, PageHeader, StockBadge } from '@/components/shared';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { StockAdjustDialog, StockEntryDialog, StockHistoryDialog } from '@/components/StockDialogs';
 import { AddVariantDialog, EditVariantDialog } from '@/components/VariantDialogs';
 import { Button } from '@/components/ui/button';
@@ -38,7 +39,7 @@ export function ProductDetailPage() {
   });
 
   const product = query.data?.product;
-  if (query.isLoading) return <p className="text-muted-foreground">Carregando…</p>;
+  if (query.isLoading) return <LoadingSkeleton label="Carregando produto" />;
   if (!product) return <ErrorNotice error={query.error ?? new Error('Produto não encontrado')} />;
 
   const canWrite = can('product:write');

@@ -12,6 +12,7 @@ import type {
   Paginated,
 } from '@pdv/shared';
 import { ErrorNotice } from '@/components/shared';
+import { LoadingSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import {
   Badge,
@@ -226,7 +227,7 @@ function ReverseMovementDialog({ entry, onClose }: { entry: LedgerEntryDTO; onCl
 export function Ledger({ sessionId, canReverse }: { sessionId: string; canReverse: boolean }) {
   const [page, setPage] = useState(1);
   const [reversing, setReversing] = useState<LedgerEntryDTO | null>(null);
-  const { data, error } = useQuery({
+  const { data, error, isLoading } = useQuery({
     queryKey: ['cash', 'ledger', sessionId, page],
     queryFn: () =>
       api<Paginated<LedgerEntryDTO>>(`/cash/sessions/${sessionId}/movements`, {
@@ -256,6 +257,7 @@ export function Ledger({ sessionId, canReverse }: { sessionId: string; canRevers
             </tr>
           </thead>
           <tbody>
+            {isLoading && <TableSkeleton columns={8} />}
             {data?.items.map((e) => (
               <tr key={`${e.type}-${e.id}`}>
                 <Td className="whitespace-nowrap">{formatDateTime(e.at)}</Td>
@@ -590,7 +592,7 @@ export function SessionHeader({ session }: { session: CashSessionDTO }) {
 export function SessionPanel({ sessionId, live }: { sessionId: string; live: boolean }) {
   const { can } = useAuth();
   const [dialog, setDialog] = useState<CashMovementKind | 'close' | null>(null);
-  const { data, error } = useQuery({
+  const { data, error, isLoading } = useQuery({
     queryKey: ['cash', 'session', sessionId],
     queryFn: () =>
       api<{ session: CashSessionDTO; report: CashReportDTO }>(`/cash/sessions/${sessionId}`),
@@ -598,6 +600,7 @@ export function SessionPanel({ sessionId, live }: { sessionId: string; live: boo
   return (
     <div className="space-y-4">
       <ErrorNotice error={error} />
+      {isLoading && <LoadingSkeleton layout="cards" label="Carregando sessão de caixa" />}
       {data && (
         <>
           <SessionHeader session={data.session} />

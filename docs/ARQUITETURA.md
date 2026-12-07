@@ -189,6 +189,8 @@ O acabamento visual das telas é centralizado nos componentes compartilhados e n
 
 ## 10. Verificação operacional antes da produção
 
+- Os skeletons usam os estados de carregamento do TanStack Query e o fallback das rotas carregadas sob demanda, com CSS do Tailwind e sem dependências adicionais. O layout autenticado mantém a navegação durante o carregamento das páginas.
+
 - Configurar `VITE_API_URL` no build web, `CORS_ORIGINS`, `PUBLIC_API_URL` e `WEB_URL` na API. No projeto da API, configurar a conexão Supavisor em modo transação. Usar uma conexão direta para migrations executadas separadamente. Configurar a chamada do Supabase Cron com segredo compartilhado. Validar OAuth, webhooks e estoque em loja de homologação antes da ativação.
 - O cliente aplica 8 segundos de timeout às chamadas JSON e 60 segundos às exportações. Falhas de transporte, indisponibilidade do gateway e respostas inesperadas do proxy acionam o estado offline. Vendas elegíveis reaproveitam o identificador da operação enviado à API.
 - Monitorar `/health` (HTTP 200 com banco disponível), a idade do item mais antigo pendente na integração e os erros dos ciclos da Nuvemshop. Confirmar que os responsáveis recebem os alertas em homologação. Medir também a latência de inicialização da função da Vercel.
@@ -196,7 +198,7 @@ O acabamento visual das telas é centralizado nos componentes compartilhados e n
 - Na Vercel, os rewrites encaminham as requisições a `apps/api/api/handler.js`, uma função Node que inicializa e reutiliza a aplicação Fastify. O processo local usa `apps/api/src/local-server.ts` e a mesma fábrica da aplicação.
 - O pool PostgreSQL usa a CA pública do Supabase para verificar o certificado e o hostname dos endpoints Supabase com `sslmode=verify-full` ou `sslmode=require`, quando a URL não fornece opções TLS próprias.
 - Apontar CI e homologação para bancos descartáveis distintos. Rodar a suíte PostgreSQL e o E2E, depois medir p50, p95 e taxa de erros para busca de produto, venda e sincronização com catálogo representativo e carga concorrente. Conferir saldo, pagamentos e quantidade de vendas após reenvios.
-- No PostgreSQL descartável do CI, os papéis `anon` e `authenticated` recebem privilégios por padrão para que o teste confirme sua revogação pelas migrations. O E2E usa pool de uma conexão para exercitar o limite da API serverless.
+- No PostgreSQL descartável do CI, os papéis `anon` e `authenticated` recebem privilégios por padrão para que o teste confirme sua revogação pelas migrations. O E2E usa pool de uma conexão para exercitar o limite da API serverless e inicia a API sem carregar o `.env` local, com a Nuvemshop desabilitada.
 - Restaurar um backup do PostgreSQL em um banco isolado. Validar contagens de vendas, pagamentos e movimentações, comparar saldos e testar login e leitura de relatórios. Registrar tempo de recuperação e data do backup testado antes da virada.
 
 ## Timeouts do banco em runtime

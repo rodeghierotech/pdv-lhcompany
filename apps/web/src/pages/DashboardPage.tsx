@@ -14,6 +14,7 @@ import type {
 import { DailyChart } from '@/components/DailyChart';
 import { LEDGER_LABEL } from '@/components/CashSessionView';
 import { ErrorNotice, PageHeader } from '@/components/shared';
+import { LoadingSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import {
   Badge,
@@ -338,6 +339,7 @@ export function DashboardPage() {
         error={summary.error ?? (showPdv ? (daily.error ?? top.error ?? sellers.error) : null)}
       />
 
+      {summary.isLoading && <LoadingSkeleton layout="cards" label="Carregando painel" />}
       {s && showPdv && (
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 [&>*]:min-w-0">
@@ -388,7 +390,10 @@ export function DashboardPage() {
             <CardHeader>
               <CardTitle>PDV físico por dia</CardTitle>
             </CardHeader>
-            <CardContent>{daily.data && <DailyChart items={daily.data.items} />}</CardContent>
+            <CardContent>
+              {daily.isLoading && <LoadingSkeleton label="Carregando gráfico" />}
+              {daily.data && <DailyChart items={daily.data.items} />}
+            </CardContent>
           </Card>
 
           <div className="grid gap-4 xl:grid-cols-2 [&>*]:min-w-0">
@@ -462,6 +467,7 @@ export function DashboardPage() {
                     </tr>
                   </thead>
                   <tbody>
+                    {top.isLoading && <TableSkeleton columns={3} />}
                     {top.data?.items.map((p) => (
                       <tr key={p.variantId}>
                         <Td>
@@ -504,6 +510,7 @@ export function DashboardPage() {
                     </tr>
                   </thead>
                   <tbody>
+                    {sellers.isLoading && <TableSkeleton columns={4} />}
                     {sellers.data?.items.map((x) => (
                       <tr key={x.sellerId}>
                         <Td>{x.sellerName}</Td>
@@ -597,6 +604,7 @@ export function DashboardPage() {
           </CardHeader>
           <CardContent>
             <ErrorNotice error={recent.error} />
+            {recent.isLoading && <LoadingSkeleton label="Carregando vendas recentes" />}
             <ul className="divide-y text-sm">
               {recent.data?.items.map((m) => (
                 <li

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { VariantDTO } from '@pdv/shared';
 import { ErrorNotice, PageHeader, StockBadge } from '@/components/shared';
+import { TableSkeleton } from '@/components/ui/skeleton';
 import { Card, Table, Td, Th } from '@/components/ui/display';
 import { api } from '@/lib/api';
 
@@ -27,6 +28,7 @@ export function LowStockPage() {
             </tr>
           </thead>
           <tbody>
+            {query.isLoading && <TableSkeleton columns={5} />}
             {query.data?.items.map((v) => (
               <tr key={v.id}>
                 <Td>

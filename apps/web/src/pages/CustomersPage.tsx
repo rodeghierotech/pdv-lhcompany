@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { formatBRL, parseBRLToCents } from '@pdv/shared';
 import type { CustomerDTO, Paginated } from '@pdv/shared';
 import { ErrorNotice, PageHeader } from '@/components/shared';
+import { TableSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Badge, Card, Table, Td, Th } from '@/components/ui/display';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
@@ -128,7 +129,7 @@ export function CustomersPage() {
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
   const query = { q: q.trim() || undefined, page, pageSize: 20 };
-  const { data, error } = useQuery({
+  const { data, error, isLoading } = useQuery({
     queryKey: ['customers', query],
     queryFn: () => api<Paginated<CustomerDTO>>('/customers', { query }),
     placeholderData: keepPreviousData,
@@ -179,6 +180,7 @@ export function CustomersPage() {
             </tr>
           </thead>
           <tbody>
+            {isLoading && <TableSkeleton columns={5} />}
             {data?.items.map((c) => (
               <tr key={c.id} className="hover:bg-accent/50">
                 <Td>

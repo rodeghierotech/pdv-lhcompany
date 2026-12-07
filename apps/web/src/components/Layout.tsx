@@ -17,11 +17,12 @@ import {
   RefreshCw,
   WifiOff,
 } from 'lucide-react';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Badge } from '@/components/ui/display';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/hooks/useAuth';
 import { useCashSession } from '@/hooks/useCashSession';
 import { useOffline } from '@/hooks/useOffline';
@@ -262,7 +263,9 @@ export function Layout() {
         )}
       </header>
       <main className="mx-auto max-w-6xl px-4 pt-6 pb-[calc(1.5rem+var(--mobile-nav-height)+env(safe-area-inset-bottom))] lg:pb-6">
-        <Outlet />
+        <Suspense fallback={<LoadingSkeleton layout="cards" />}>
+          <Outlet />
+        </Suspense>
       </main>
       <nav
         aria-label="Principal no celular"

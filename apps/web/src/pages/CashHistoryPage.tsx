@@ -5,6 +5,7 @@ import { formatBRL } from '@pdv/shared';
 import type { CashSessionDTO, Paginated } from '@pdv/shared';
 import { SessionPanel } from '@/components/CashSessionView';
 import { ErrorNotice, PageHeader } from '@/components/shared';
+import { TableSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Badge, Card, Table, Td, Th } from '@/components/ui/display';
 import { Input, Select } from '@/components/ui/form';
@@ -23,7 +24,7 @@ export function CashHistoryPage() {
     page,
     pageSize: 20,
   };
-  const { data, error } = useQuery({
+  const { data, error, isLoading } = useQuery({
     queryKey: ['cash', 'sessions', query],
     queryFn: () => api<Paginated<CashSessionDTO>>('/cash/sessions', { query }),
     placeholderData: keepPreviousData,
@@ -87,6 +88,7 @@ export function CashHistoryPage() {
             </tr>
           </thead>
           <tbody>
+            {isLoading && <TableSkeleton columns={8} />}
             {data?.items.map((s) => (
               <tr key={s.id} className="hover:bg-accent/50">
                 <Td>

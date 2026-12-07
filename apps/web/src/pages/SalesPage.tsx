@@ -10,6 +10,7 @@ import {
   SaleStatusBadge,
 } from '@/components/SaleBadges';
 import { ErrorNotice, PageHeader } from '@/components/shared';
+import { TableSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Card, Table, Td, Th } from '@/components/ui/display';
 import { Input, Select } from '@/components/ui/form';
@@ -33,7 +34,7 @@ export function SalesPage() {
     page,
     pageSize: 20,
   };
-  const { data, error } = useQuery({
+  const { data, error, isLoading } = useQuery({
     queryKey: ['sales', query],
     queryFn: () => api<Paginated<SaleListItemDTO>>('/sales', { query }),
     placeholderData: keepPreviousData,
@@ -109,6 +110,7 @@ export function SalesPage() {
             </tr>
           </thead>
           <tbody>
+            {isLoading && <TableSkeleton columns={8} />}
             {data?.items.map((s) => (
               <tr key={s.id} className="hover:bg-accent/50">
                 <Td>

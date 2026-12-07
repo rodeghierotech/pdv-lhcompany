@@ -15,6 +15,7 @@ import type {
 import { invalidateFinance, ReceiveDialog } from '@/components/ReceiveDialog';
 import { PaymentStatusBadge, SaleStatusBadge } from '@/components/SaleBadges';
 import { ErrorNotice, PageHeader } from '@/components/shared';
+import { LoadingSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import {
   Badge,
@@ -151,6 +152,7 @@ export function CustomerDetailPage() {
         }
       />
       <ErrorNotice error={account.error} />
+      {account.isLoading && <LoadingSkeleton label="Carregando cliente" />}
       {a && c && (
         <div className="space-y-4">
           <Card>
@@ -323,6 +325,7 @@ export function CustomerDetailPage() {
                     </tr>
                   </thead>
                   <tbody>
+                    {payments.isLoading && <TableSkeleton columns={5} />}
                     {payments.data?.items.map((p) => (
                       <tr key={p.id}>
                         <Td className="whitespace-nowrap">{formatDateTime(p.createdAt)}</Td>
@@ -375,6 +378,7 @@ export function CustomerDetailPage() {
                   </tr>
                 </thead>
                 <tbody>
+                  {purchases.isLoading && <TableSkeleton columns={6} />}
                   {purchases.data?.items.map((s) => (
                     <tr key={s.id}>
                       <Td>

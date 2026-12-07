@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { parseBRLToCents } from '@pdv/shared';
 import { invalidateCash, SessionPanel } from '@/components/CashSessionView';
 import { ErrorNotice, PageHeader } from '@/components/shared';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/display';
@@ -116,7 +117,7 @@ export function CashPage() {
       />
       <ErrorNotice error={error} />
       {isLoading ? (
-        <p className="text-muted-foreground">Carregando…</p>
+        <LoadingSkeleton layout="cards" label="Carregando caixa" />
       ) : data?.session ? (
         <SessionPanel sessionId={data.session.id} live />
       ) : can('cash:open') ? (

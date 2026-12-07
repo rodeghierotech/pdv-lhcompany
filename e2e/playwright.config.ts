@@ -34,11 +34,15 @@ export default defineConfig({
       reuseExistingServer: true,
       timeout: 60_000,
       env: {
+        // A API do E2E usa somente a configuração do ensaio, sem carregar o .env local.
+        NODE_ENV: 'production',
         PORT: API_PORT,
         DATABASE_URL: process.env.DATABASE_URL ?? 'postgres://pdv:pdv_dev@localhost:5432/pdv_dev',
         JWT_SECRET: process.env.JWT_SECRET ?? 'e2e-secret-e2e-secret-e2e-secret-123',
         LOGIN_RATE_LIMIT: '1000',
         CORS_ORIGINS: `${WEB},${PREVIEW}`,
+        NUVEMSHOP_APP_ID: '',
+        NUVEMSHOP_CLIENT_SECRET: '',
       },
     },
     {

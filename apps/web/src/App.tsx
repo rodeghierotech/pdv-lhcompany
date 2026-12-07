@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/hooks/useAuth';
 import { LoginPage } from '@/pages/LoginPage';
 
@@ -47,11 +48,7 @@ const SettingsPage = lazy(() =>
 );
 
 function LoadingPage() {
-  return (
-    <p className="p-8 text-center text-muted-foreground" role="status">
-      Carregando.
-    </p>
-  );
+  return <LoadingSkeleton layout="cards" className="mx-auto max-w-6xl p-6" />;
 }
 
 function RequireAuth() {

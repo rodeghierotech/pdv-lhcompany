@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -105,6 +106,8 @@ export function ProductForm({
               id="category"
               value={categoryId}
               onChange={(e) => setCategoryId(e.target.value)}
+              disabled={categories.isLoading}
+              className={categories.isLoading ? 'sr-only' : undefined}
             >
               <option value="">Sem categoria</option>
               {categories.data?.items.map((c) => (
@@ -113,6 +116,9 @@ export function ProductForm({
                 </option>
               ))}
             </Select>
+            {categories.isLoading && (
+              <LoadingSkeleton layout="field" label="Carregando categorias" />
+            )}
           </Field>
           <Field label="Nova categoria" htmlFor="new-category">
             <div className="flex gap-2">
