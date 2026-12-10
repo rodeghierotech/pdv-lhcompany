@@ -4,6 +4,7 @@ import type { FormEvent } from 'react';
 import { toast } from 'sonner';
 import type { ProductDTO, VariantDTO, VariantUpdateInput } from '@pdv/shared';
 import { ErrorNotice, MoneyInput } from '@/components/shared';
+import { CatalogRemovalDialog } from '@/components/CatalogRemovalDialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/form';
@@ -211,5 +212,67 @@ export function EditVariantDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export function RemoveVariantDialog({
+  productId,
+  variant,
+  onOpenChange,
+}: {
+  productId: string;
+  variant: VariantDTO;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: async (action: 'delete' | 'archive') => {
+      const path = `/variants/${variant.id}`;
+      if (action === 'archive') {
+        const { variant: archived } = await api<{ variant: VariantDTO }>(path, {
+          method: 'PATCH',
+          body: { active: false },
+        });
+        return archived;
+      }
+      await api(path, { method: 'DELETE' });
+      return null;
+    },
+    onSuccess: (archived) => {
+      queryClient.setQueryData<{ product: ProductDTO }>(
+        ['product', productId],
+        (previous) =>
+          previous && {
+            product: {
+              ...previous.product,
+              variants: previous.product.variants.flatMap((item) =>
+                item.id === variant.id ? (archived ? [archived] : []) : [item],
+              ),
+            },
+          },
+      );
+      for (const queryKey of [
+        ['product', productId],
+        ['products'],
+        ['low-stock'],
+        ['pos-search'],
+      ]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+      toast.success(archived ? 'Variante arquivada' : 'Variante excluída');
+      onOpenChange(false);
+    },
+  });
+
+  return (
+    <CatalogRemovalDialog
+      title={`Remover variante ${variant.sku}`}
+      description="A exclusão é definitiva e só está disponível para variantes sem histórico ou vínculos. Arquivar retira a variante das vendas e preserva seu histórico."
+      canArchive={variant.active}
+      pending={mutation.isPending}
+      error={mutation.error}
+      onAction={(action) => mutation.mutate(action)}
+      onOpenChange={onOpenChange}
+    />
   );
 }

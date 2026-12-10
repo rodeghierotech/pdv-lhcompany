@@ -33,6 +33,8 @@ Button, Input, Label, Badge, Card, Table, Dialog, Toaster (sonner). Novos compon
 ## Padrões de interface
 
 - No detalhe do produto, **Etiquetas** abre a seleção de cópias por variante. O botão da linha abre o mesmo diálogo para uma única variante, com uma cópia inicial. Para variantes sem código, quem pode editar o catálogo pode escolher **Gerar código** no diálogo.
+- A lixeira da variante abre um diálogo com **Arquivar** e **Excluir definitivamente**. Uma variante arquivada aparece como inativa, e pode ser reativada na edição.
+- **Remover produto** oferece as mesmas opções no detalhe do produto. O diálogo informa que a exclusão inclui as variantes. Após arquivar, o botão **Reativar** fica disponível.
 - O diálogo seleciona Folha A4 para várias cópias e Bobina térmica para uma cópia, com possibilidade de escolher qualquer formato. A folha A4 comporta até 24 etiquetas de 60 × 30 mm em três colunas. Na bobina, cada página contém uma etiqueta no tamanho de mídia selecionado no navegador. Cada etiqueta mostra produto, cor e tamanho quando cadastrados, barras Code 128 e o código em texto.
 
 - **Painel (`/painel`)**: KPIs com a definição visível (faturamento ≠ recebido); gráfico SVG de barras agrupadas com `role="img"` e `<title>` por dia; grids usam `min-w-0` nos filhos para tabelas rolarem dentro do cartão em telas estreitas.

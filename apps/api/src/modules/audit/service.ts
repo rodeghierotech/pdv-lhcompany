@@ -21,3 +21,11 @@ export async function recordAudit(db: Db, entry: AuditEntry): Promise<void> {
     ],
   );
 }
+
+export async function wasProductCreationDeleted(db: Db, key: string): Promise<boolean> {
+  const result = await db.query(
+    "select 1 from audit_log where action = 'product.delete' and payload ->> 'idempotencyKey' = $1 limit 1",
+    [key],
+  );
+  return result.rows.length > 0;
+}

@@ -15,7 +15,12 @@ beforeAll(async () => {
 });
 afterAll(() => ctx.close());
 
-const inject = (method: 'GET' | 'POST' | 'PATCH', url: string, token?: string, payload?: unknown) =>
+const inject = (
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  url: string,
+  token?: string,
+  payload?: unknown,
+) =>
   ctx.app.inject({
     method,
     url,
@@ -116,6 +121,138 @@ describe('autenticação', () => {
 });
 
 describe('produtos e variantes', () => {
+  it('exclui um produto sem uso com todas as variantes e audita uma vez', async () => {
+    const body = productBody({
+      variants: [
+        { sku: 'REM-PROD-1', priceCents: 100 },
+        { sku: 'REM-PROD-2', priceCents: 100 },
+      ],
+    });
+    const created = await inject('POST', '/products', gerente, body);
+    expect(created.statusCode).toBe(201);
+    const { product } = created.json();
+    const url = `/products/${product.id}`;
+    expect((await inject('DELETE', url, vendedor)).statusCode).toBe(403);
+    const attempts = await Promise.all([
+      inject('DELETE', url, gerente),
+      inject('DELETE', url, gerente),
+    ]);
+    expect(attempts.map((response) => response.statusCode)).toEqual([204, 204]);
+    expect((await inject('GET', url, gerente)).statusCode).toBe(404);
+    expect(
+      (await ctx.pool.query('select 1 from product_variants where product_id = $1', [product.id]))
+        .rowCount,
+    ).toBe(0);
+    expect(
+      (
+        await ctx.pool.query(
+          "select 1 from audit_log where entity_id = $1 and action = 'product.delete'",
+          [product.id],
+        )
+      ).rowCount,
+    ).toBe(1);
+    const replay = await inject('POST', '/products', gerente, body);
+    expect(replay.statusCode).toBe(409);
+    expect(replay.json().error.code).toBe('PRODUCT_DELETED');
+  });
+
+  it('impede excluir um produto parcialmente usado e mantém todas as variantes ao arquivar', async () => {
+    const created = await inject(
+      'POST',
+      '/products',
+      gerente,
+      productBody({
+        variants: [
+          { sku: 'MANTER-PROD-1', priceCents: 100 },
+          { sku: 'MANTER-PROD-2', priceCents: 100, initialStock: 2 },
+        ],
+      }),
+    );
+    expect(created.statusCode).toBe(201);
+    const { product } = created.json();
+    const url = `/products/${product.id}`;
+    const deleted = await inject('DELETE', url, gerente);
+    expect(deleted.statusCode).toBe(409);
+    expect(deleted.json().error.code).toBe('PRODUCT_IN_USE');
+    const archived = await inject('PATCH', url, gerente, { active: false });
+    expect(archived.json().product.active).toBe(false);
+    expect(archived.json().product.variants.map(({ stock }: { stock: number }) => stock)).toEqual([
+      0, 2,
+    ]);
+    const lookup = await inject('GET', '/pos/variants?q=MANTER-PROD-2', vendedor);
+    expect(lookup.json().items).toEqual([]);
+  });
+
+  it('exclui uma variante sem uso e registra uma única auditoria em reenvios concorrentes', async () => {
+    const created = await inject(
+      'POST',
+      '/products',
+      gerente,
+      productBody({
+        variants: [{ sku: 'EXCLUIR-SEM-USO', priceCents: 100 }],
+      }),
+    );
+    expect(created.statusCode).toBe(201);
+    const { product } = created.json();
+    const [variant] = product.variants;
+    const url = `/variants/${variant.id}`;
+    expect((await inject('DELETE', url, vendedor)).statusCode).toBe(403);
+    const attempts = await Promise.all([
+      inject('DELETE', url, gerente),
+      inject('DELETE', url, gerente),
+    ]);
+    expect(attempts.map((response) => response.statusCode)).toEqual([204, 204]);
+    const detail = await inject('GET', `/products/${product.id}`, gerente);
+    expect(detail.json().product.variants).toEqual([]);
+    expect(
+      (await ctx.pool.query('select 1 from stock_levels where variant_id = $1', [variant.id]))
+        .rowCount,
+    ).toBe(0);
+    expect(
+      (
+        await ctx.pool.query(
+          "select 1 from audit_log where entity_id = $1 and action = 'variant.delete'",
+          [variant.id],
+        )
+      ).rowCount,
+    ).toBe(1);
+  });
+
+  it('preserva estoque e histórico quando a exclusão falha e permite arquivar a variante', async () => {
+    const created = await inject(
+      'POST',
+      '/products',
+      gerente,
+      productBody({
+        variants: [{ sku: 'ARQUIVAR-COM-USO', priceCents: 100, initialStock: 2 }],
+      }),
+    );
+    expect(created.statusCode).toBe(201);
+    const [variant] = created.json().product.variants;
+    const url = `/variants/${variant.id}`;
+    const adjustment = await inject('POST', '/stock/adjustments', gerente, {
+      variantId: variant.id,
+      delta: -2,
+      reason: 'Conferência de estoque',
+      idempotencyKey: 'teste-exclusao-saldo-zerado',
+    });
+    expect(adjustment.statusCode).toBe(201);
+    const deletion = await inject('DELETE', url, gerente);
+    expect(deletion.statusCode).toBe(409);
+    expect(deletion.json().error.code).toBe('VARIANT_IN_USE');
+    const archived = await inject('PATCH', url, gerente, { active: false });
+    expect(archived.statusCode).toBe(200);
+    expect(archived.json().variant).toMatchObject({ active: false, stock: 0 });
+    expect(
+      (await ctx.pool.query('select 1 from stock_levels where variant_id = $1', [variant.id]))
+        .rowCount,
+    ).toBe(1);
+    const history = await inject('GET', `/stock/movements?variantId=${variant.id}`, gerente);
+    expect(history.json().items).toHaveLength(2);
+    const search = await inject('GET', '/pos/variants?q=ARQUIVAR-COM-USO', vendedor);
+    expect(search.json().items).toEqual([]);
+  });
+
   it('atribui códigos internos distintos e preserva o código ao editar ou gerar novamente', async () => {
     const created = await inject(
       'POST',
@@ -339,7 +476,10 @@ describe('produtos e variantes', () => {
     expect(v.json().variant.priceCents).toBe(13990);
     expect((await inject('PATCH', `/products/${product.id}`, gerente, {})).statusCode).toBe(400);
     const audit = await ctx.pool.query(
-      "select count(*) from audit_log where action in ('product.update', 'variant.update')",
+      `select count(*) from audit_log
+       where (action = 'product.update' and entity_id = $1)
+          or (action = 'variant.update' and entity_id = $2)`,
+      [product.id, product.variants[0].id],
     );
     expect(Number(audit.rows[0].count)).toBe(2);
   });

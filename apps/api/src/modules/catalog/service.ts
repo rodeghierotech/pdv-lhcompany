@@ -22,8 +22,13 @@ import {
 import type { Db, ObserveDatabaseTiming } from '../../db/pool.js';
 import { AppError, errors, PG, pgConstraint, pgErrorCode } from '../../shared/errors.js';
 import { escapeLike } from '../../shared/validate.js';
-import { recordAudit } from '../audit/service.js';
-import { lockCatalogBarcodes, nextInternalBarcode } from './repo.js';
+import { recordAudit, wasProductCreationDeleted } from '../audit/service.js';
+import {
+  deleteUnusedProduct,
+  deleteUnusedVariant,
+  lockCatalogBarcodes,
+  nextInternalBarcode,
+} from './repo.js';
 
 interface ProductRow {
   id: string;
@@ -103,6 +108,14 @@ function translateCatalogError(err: unknown): never {
     throw errors.validation('Categoria inexistente');
   }
   throw err;
+}
+
+function translateRemovalError(error: unknown, code: string, message: string): never {
+  const pgCode = pgErrorCode(error);
+  if (pgCode === PG.foreignKeyViolation || pgCode === PG.restrictViolation) {
+    throw errors.conflict(code, message);
+  }
+  throw error;
 }
 
 // ---------- Categorias ----------
@@ -293,6 +306,9 @@ export async function createProduct(
         [input.idempotencyKey],
       );
       if (existing) return { product: await getProduct(tx, existing.id), created: false };
+      if (await wasProductCreationDeleted(tx, input.idempotencyKey)) {
+        throw errors.conflict('PRODUCT_DELETED', 'O produto deste cadastro já foi excluído');
+      }
 
       await lockCatalogBarcodes(tx);
       const reservedBarcodes = input.variants.flatMap(({ barcode }) => (barcode ? [barcode] : []));
@@ -359,6 +375,38 @@ export async function updateProduct(
   } catch (err) {
     return translateCatalogError(err);
   }
+}
+
+export async function deleteProduct(pool: pg.Pool, id: string, actorId: string): Promise<void> {
+  await withTransaction(pool, async (tx) => {
+    const existing = await maybeOne<{ idempotency_key: string | null }>(
+      tx,
+      'select idempotency_key from products where id = $1',
+      [id],
+    );
+    if (!existing) return;
+    if (existing.idempotency_key) await lockKey(tx, `product-create:${existing.idempotency_key}`);
+
+    const deleted = await deleteUnusedProduct(tx, id).catch((error: unknown) =>
+      translateRemovalError(
+        error,
+        'PRODUCT_IN_USE',
+        'O produto tem variantes com histórico ou vínculos. Você pode arquivá-lo.',
+      ),
+    );
+    if (!deleted) return;
+    await recordAudit(tx, {
+      actorId,
+      action: 'product.delete',
+      entity: 'product',
+      entityId: id,
+      payload: {
+        name: deleted.product.name,
+        idempotencyKey: deleted.product.idempotency_key,
+        variants: deleted.variants,
+      },
+    });
+  });
 }
 
 // ---------- Variantes ----------
@@ -466,6 +514,26 @@ export async function ensureVariantBarcode(
       payload: { barcode },
     });
     return variantDTO({ ...row, barcode, barcode_generated: true });
+  });
+}
+
+export async function deleteVariant(pool: pg.Pool, id: string, actorId: string): Promise<void> {
+  await withTransaction(pool, async (tx) => {
+    const deleted = await deleteUnusedVariant(tx, id).catch((error: unknown) =>
+      translateRemovalError(
+        error,
+        'VARIANT_IN_USE',
+        'A variante tem histórico ou vínculos. Você pode arquivá-la.',
+      ),
+    );
+    if (!deleted) return;
+    await recordAudit(tx, {
+      actorId,
+      action: 'variant.delete',
+      entity: 'variant',
+      entityId: id,
+      payload: { productId: deleted.product_id, sku: deleted.sku, barcode: deleted.barcode },
+    });
   });
 }
 

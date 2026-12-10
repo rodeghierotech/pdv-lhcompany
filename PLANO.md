@@ -231,3 +231,8 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Ve
 - [x] Código interno permanente ao cadastrar, geração sob demanda para variantes sem código e impressão avulsa ou em lote.
 - [x] Impressão agrupada em folha A4, com opção de uma etiqueta por página para bobina térmica.
 - [ ] Validar leitura e tamanho da etiqueta na impressora térmica que a loja escolher.
+
+## Manutenção do catálogo
+
+- [x] Exclusão de variantes sem histórico ou vínculos e arquivamento das variantes usadas.
+- [x] Exclusão de produtos sem uso, em uma transação com suas variantes, e arquivamento de produtos com histórico.

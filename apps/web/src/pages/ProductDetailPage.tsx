@@ -1,14 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { History, PackagePlus, Pencil, Plus, Printer, SlidersHorizontal } from 'lucide-react';
+import {
+  History,
+  PackagePlus,
+  Pencil,
+  Plus,
+  Printer,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { formatBRL } from '@pdv/shared';
 import type { ProductDTO, VariantDTO } from '@pdv/shared';
+import { CatalogRemovalDialog } from '@/components/CatalogRemovalDialog';
 import { ErrorNotice, PageHeader, StockBadge } from '@/components/shared';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { StockAdjustDialog, StockEntryDialog, StockHistoryDialog } from '@/components/StockDialogs';
-import { AddVariantDialog, EditVariantDialog } from '@/components/VariantDialogs';
+import {
+  AddVariantDialog,
+  EditVariantDialog,
+  RemoveVariantDialog,
+} from '@/components/VariantDialogs';
 import { ProductLabelsDialog } from '@/components/ProductLabelsDialog';
 import { Button } from '@/components/ui/button';
 import { Badge, Card, Table, Td, Th } from '@/components/ui/display';
@@ -16,14 +29,16 @@ import { useAuth } from '@/hooks/useAuth';
 import { api } from '@/lib/api';
 
 type DialogState =
-  | { kind: 'entry' | 'adjust' | 'history' | 'edit'; variant: VariantDTO }
+  | { kind: 'entry' | 'adjust' | 'history' | 'edit' | 'remove'; variant: VariantDTO }
   | { kind: 'add' }
+  | { kind: 'remove-product' }
   | { kind: 'labels'; variantId?: string }
   | null;
 
 export function ProductDetailPage() {
   const { id = '' } = useParams();
   const { can } = useAuth();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<DialogState>(null);
   const close = (open: boolean) => !open && setDialog(null);
@@ -33,12 +48,30 @@ export function ProductDetailPage() {
     queryFn: () => api<{ product: ProductDTO }>(`/products/${id}`),
   });
 
-  const toggleActive = useMutation({
-    mutationFn: (active: boolean) => api(`/products/${id}`, { method: 'PATCH', body: { active } }),
-    onSuccess: () => {
-      toast.success('Produto atualizado');
-      void queryClient.invalidateQueries({ queryKey: ['product', id] });
-      void queryClient.invalidateQueries({ queryKey: ['products'] });
+  const productAction = useMutation({
+    mutationFn: async (action: 'delete' | 'archive' | 'restore') => {
+      const url = `/products/${id}`;
+      if (action === 'delete') {
+        await api(url, { method: 'DELETE' });
+        return null;
+      }
+      return api<{ product: ProductDTO }>(url, {
+        method: 'PATCH',
+        body: { active: action === 'restore' },
+      });
+    },
+    onSuccess: (updated, action) => {
+      for (const queryKey of [['products'], ['low-stock'], ['pos-search']]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+      if (updated) {
+        queryClient.setQueryData(['product', id], updated);
+        toast.success(action === 'restore' ? 'Produto reativado' : 'Produto arquivado');
+      } else {
+        toast.success('Produto excluído');
+        navigate('/produtos', { replace: true });
+      }
+      setDialog(null);
     },
   });
 
@@ -68,10 +101,20 @@ export function ProductDetailPage() {
               <>
                 <Button
                   variant="outline"
-                  disabled={toggleActive.isPending}
-                  onClick={() => toggleActive.mutate(!product.active)}
+                  disabled={productAction.isPending}
+                  onClick={() => productAction.mutate(product.active ? 'archive' : 'restore')}
                 >
                   {product.active ? 'Desativar' : 'Reativar'}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={productAction.isPending}
+                  onClick={() => {
+                    productAction.reset();
+                    setDialog({ kind: 'remove-product' });
+                  }}
+                >
+                  <Trash2 /> Remover produto
                 </Button>
                 <Button onClick={() => setDialog({ kind: 'add' })}>
                   <Plus /> Variante
@@ -90,7 +133,22 @@ export function ProductDetailPage() {
         <span>{product.categoryName ?? 'Sem categoria'}</span>
         {product.description && <span>· {product.description}</span>}
       </div>
-      <ErrorNotice error={toggleActive.error} />
+      {dialog?.kind !== 'remove-product' && <ErrorNotice error={productAction.error} />}
+
+      {dialog?.kind === 'remove-product' && (
+        <CatalogRemovalDialog
+          title={`Remover produto ${product.name}`}
+          description="A exclusão é definitiva e inclui todas as variantes. Se alguma tiver histórico ou vínculos, você pode arquivar o produto e preservar os registros."
+          canArchive={product.active}
+          pending={productAction.isPending}
+          error={productAction.error}
+          onAction={(action) => productAction.mutate(action)}
+          onOpenChange={(open) => {
+            if (!open) productAction.reset();
+            close(open);
+          }}
+        />
+      )}
 
       <Card>
         <Table>
@@ -106,6 +164,13 @@ export function ProductDetailPage() {
             </tr>
           </thead>
           <tbody>
+            {product.variants.length === 0 && (
+              <tr>
+                <Td colSpan={7} className="text-center text-muted-foreground">
+                  Nenhuma variante cadastrada.
+                </Td>
+              </tr>
+            )}
             {product.variants.map((v) => (
               <tr key={v.id} className={v.active ? undefined : 'opacity-60'}>
                 <Td>
@@ -119,7 +184,11 @@ export function ProductDetailPage() {
                 </Td>
                 <Td className="text-right text-base font-semibold tabular-nums">{v.stock}</Td>
                 <Td>
-                  <StockBadge stock={v.stock} min={v.minStock} />
+                  {v.active ? (
+                    <StockBadge stock={v.stock} min={v.minStock} />
+                  ) : (
+                    <Badge variant="secondary">Inativa</Badge>
+                  )}
                 </Td>
                 <Td>
                   <div className="flex justify-end gap-1">
@@ -160,14 +229,24 @@ export function ProductDetailPage() {
                       <History />
                     </Button>
                     {canWrite && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Editar ${v.sku}`}
-                        onClick={() => setDialog({ kind: 'edit', variant: v })}
-                      >
-                        <Pencil />
-                      </Button>
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Editar ${v.sku}`}
+                          onClick={() => setDialog({ kind: 'edit', variant: v })}
+                        >
+                          <Pencil />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Remover ${v.sku}`}
+                          onClick={() => setDialog({ kind: 'remove', variant: v })}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </>
                     )}
                   </div>
                 </Td>
@@ -218,6 +297,9 @@ export function ProductDetailPage() {
           open
           onOpenChange={close}
         />
+      )}
+      {dialog?.kind === 'remove' && (
+        <RemoveVariantDialog productId={product.id} variant={dialog.variant} onOpenChange={close} />
       )}
     </>
   );

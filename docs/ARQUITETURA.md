@@ -139,6 +139,12 @@ O catálogo gera um código sequencial com prefixo `LH` ao cadastrar uma variant
 
 As etiquetas usam Code 128 e a impressão nativa do navegador. O frontend pagina o documento em uma grade A4 de até 24 etiquetas por folha ou em uma etiqueta por página para bobina. Quantidades de cópias pertencem ao documento de impressão e não geram movimentações.
 
+### Exclusão e arquivamento no catálogo
+
+A rota `DELETE /variants/:id` exige `product:write`, registra auditoria e permite excluir somente variantes sem referências de histórico ou integração. A migration 012 permite que a projeção vazia de saldo acompanhe a exclusão. As referências de vendas, lotes, movimentos e integração continuam impedindo a exclusão. O arquivamento usa `active: false` na edição da variante e mantém todos os vínculos.
+
+A rota `DELETE /products/:id` exige a mesma permissão. A exclusão do produto e de suas variantes é atômica. O arquivamento usa o estado ativo do produto e preserva o estado individual das variantes. A auditoria conserva a chave de criação do produto excluído para impedir que uma retentativa antiga recrie o cadastro. A migration 013 indexa essa consulta.
+
 | #   | Decisão                                                                                      | Motivo                                                                                                 |
 | --- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | 1   | SQL puro + `pg` + migrations próprias (sem ORM)                                              | Controle fino de transações, bloqueios, triggers e constraints, centrais ao projeto                    |

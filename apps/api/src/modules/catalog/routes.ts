@@ -14,6 +14,8 @@ import {
   addVariant,
   createCategory,
   createProduct,
+  deleteProduct,
+  deleteVariant,
   ensureVariantBarcode,
   getProduct,
   listCategories,
@@ -59,6 +61,12 @@ export const catalogRoutes: FastifyPluginAsync<{ pool: pg.Pool }> = async (app, 
     return { product: await updateProduct(pool, id, input, request.actor.id) };
   });
 
+  app.delete('/products/:id', write, async (request, reply) => {
+    const { id } = parse(idParams, request.params);
+    await deleteProduct(pool, id, request.actor.id);
+    return reply.code(204).send();
+  });
+
   app.post('/products/:id/variants', write, async (request, reply) => {
     const { id } = parse(idParams, request.params);
     const input = parse(variantCreateSchema, request.body);
@@ -69,6 +77,12 @@ export const catalogRoutes: FastifyPluginAsync<{ pool: pg.Pool }> = async (app, 
     const { id } = parse(idParams, request.params);
     const input = parse(variantUpdateSchema, request.body);
     return { variant: await updateVariant(pool, id, input, request.actor.id) };
+  });
+
+  app.delete('/variants/:id', write, async (request, reply) => {
+    const { id } = parse(idParams, request.params);
+    await deleteVariant(pool, id, request.actor.id);
+    return reply.code(204).send();
   });
 
   app.post('/variants/:id/barcode', write, async (request) => {
