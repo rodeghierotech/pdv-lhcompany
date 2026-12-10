@@ -116,6 +116,105 @@ describe('autenticação', () => {
 });
 
 describe('produtos e variantes', () => {
+  it('atribui códigos internos distintos e preserva o código ao editar ou gerar novamente', async () => {
+    const created = await inject(
+      'POST',
+      '/products',
+      gerente,
+      productBody({
+        variants: [
+          { sku: 'ETQ-A', priceCents: 100 },
+          { sku: 'ETQ-B', priceCents: 100 },
+        ],
+      }),
+    );
+    expect(created.statusCode).toBe(201);
+    const [first, second] = created.json().product.variants;
+    expect(first.barcode).toMatch(/^LH[0-9]{10}$/);
+    expect(second.barcode).not.toBe(first.barcode);
+    expect(
+      (await inject('PATCH', `/variants/${first.id}`, gerente, { barcode: null })).statusCode,
+    ).toBe(409);
+    const repeated = await inject('POST', `/variants/${first.id}/barcode`, gerente);
+    expect(repeated.statusCode).toBe(200);
+    expect(repeated.json().variant.barcode).toBe(first.barcode);
+    expect((await inject('POST', `/variants/${first.id}/barcode`, vendedor)).statusCode).toBe(403);
+
+    const added = await inject('POST', `/products/${first.productId}/variants`, gerente, {
+      sku: first.barcode,
+      priceCents: 100,
+    });
+    expect(added.statusCode).toBe(201);
+    expect(added.json().product.variants[2].barcode).not.toBe(first.barcode);
+    const lookup = await inject('GET', `/pos/variants?q=${first.barcode}`, vendedor);
+    expect(lookup.statusCode).toBe(200);
+    expect(lookup.json().items[0].variantId).toBe(first.id);
+  });
+
+  it('reverte cadastro, código e estoque quando o cadastro de uma variante posterior falha', async () => {
+    const body = productBody({
+      variants: [
+        { sku: 'ETQ-ROLLBACK', priceCents: 100, initialStock: 4 },
+        { sku: 'ETQ-ROLLBACK', priceCents: 100 },
+      ],
+    });
+    expect((await inject('POST', '/products', gerente, body)).statusCode).toBe(409);
+    const stored = await ctx.pool.query('select id from product_variants where sku = $1', [
+      'ETQ-ROLLBACK',
+    ]);
+    expect(stored.rowCount).toBe(0);
+    const retry = await inject('POST', '/products', gerente, {
+      ...body,
+      variants: body.variants.slice(0, 1),
+    });
+    expect(retry.statusCode).toBe(201);
+    expect(retry.json().product.variants[0]).toMatchObject({
+      stock: 4,
+      barcodeGenerated: true,
+    });
+  });
+
+  it('gera sob demanda apenas para legado sem código, inclusive em pedidos concorrentes', async () => {
+    const created = await inject(
+      'POST',
+      '/products',
+      gerente,
+      productBody({
+        variants: [
+          { sku: 'ETQ-LEG', barcode: '7891234567890', priceCents: 100 },
+          { sku: 'ETQ-SEM', priceCents: 100, initialStock: 3 },
+        ],
+      }),
+    );
+    expect(created.statusCode).toBe(201);
+    const [legacy, empty] = created.json().product.variants;
+    // Reproduz uma variante cadastrada antes da migration 010.
+    const {
+      rows: [existing],
+    } = await ctx.pool.query(
+      'insert into product_variants (product_id, sku, price_cents) values ($1, $2, 100) returning id',
+      [legacy.productId, 'ETQ-ANTIGA'],
+    );
+    const responses = await Promise.all([
+      inject('POST', `/variants/${existing.id}/barcode`, gerente),
+      inject('POST', `/variants/${existing.id}/barcode`, gerente),
+    ]);
+    expect(responses.map((response) => response.statusCode)).toEqual([200, 200]);
+    expect(responses[0]!.json().variant.barcode).toMatch(/^LH[0-9]{10}$/);
+    expect(responses[1]!.json().variant.barcode).toBe(responses[0]!.json().variant.barcode);
+    const audit = await ctx.pool.query(
+      "select id from audit_log where entity_id = $1 and action = 'variant.barcode.generate'",
+      [existing.id],
+    );
+    expect(audit.rowCount).toBe(1);
+    expect(
+      (await inject('POST', `/variants/${legacy.id}/barcode`, gerente)).json().variant.barcode,
+    ).toBe('7891234567890');
+    expect(
+      (await inject('POST', `/variants/${empty.id}/barcode`, gerente)).json().variant.stock,
+    ).toBe(3);
+  });
+
   it('vendedor lê mas não cria produtos', async () => {
     expect((await inject('GET', '/products', vendedor)).statusCode).toBe(200);
     expect((await inject('POST', '/products', vendedor, productBody())).statusCode).toBe(403);

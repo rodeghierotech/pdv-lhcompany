@@ -14,6 +14,7 @@ import {
   addVariant,
   createCategory,
   createProduct,
+  ensureVariantBarcode,
   getProduct,
   listCategories,
   listProducts,
@@ -68,5 +69,10 @@ export const catalogRoutes: FastifyPluginAsync<{ pool: pg.Pool }> = async (app, 
     const { id } = parse(idParams, request.params);
     const input = parse(variantUpdateSchema, request.body);
     return { variant: await updateVariant(pool, id, input, request.actor.id) };
+  });
+
+  app.post('/variants/:id/barcode', write, async (request) => {
+    const { id } = parse(idParams, request.params);
+    return { variant: await ensureVariantBarcode(pool, id, request.actor.id) };
   });
 };

@@ -225,3 +225,9 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Ve
 - E2E: `pnpm e2e` exige banco migrado (`DATABASE_URL`, `JWT_SECRET`) e admin (`E2E_ADMIN_EMAIL/E2E_ADMIN_PASSWORD`); usa Chromium do Playwright.
 - Primeiro admin: `ADMIN_NAME/ADMIN_EMAIL/ADMIN_PASSWORD` + `pnpm --filter @pdv/api create-admin`.
 - Sem rate limit global (apenas no login) e sem CSRF (token Bearer em `localStorage`; risco de XSS mitigado por não renderizar HTML de usuário — rever na Fase 10).
+
+## Etiquetas de variantes
+
+- [x] Código interno permanente ao cadastrar, geração sob demanda para variantes sem código e impressão avulsa ou em lote.
+- [x] Impressão agrupada em folha A4, com opção de uma etiqueta por página para bobina térmica.
+- [ ] Validar leitura e tamanho da etiqueta na impressora térmica que a loja escolher.

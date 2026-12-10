@@ -1,0 +1,107 @@
+import { encodeBarcode } from './barcode';
+
+export interface LabelJob {
+  product: string;
+  detail: string;
+  barcode: string;
+  copies: number;
+}
+
+export type LabelLayout = 'sheet' | 'roll';
+
+const sheetColumns = 3;
+const sheetRows = 8;
+
+export function paginateLabels<T>(labels: T[], layout: LabelLayout): T[][] {
+  const perPage = layout === 'sheet' ? sheetColumns * sheetRows : 1;
+  const pages: T[][] = [];
+  for (let start = 0; start < labels.length; start += perPage) {
+    pages.push(labels.slice(start, start + perPage));
+  }
+  return pages;
+}
+
+const documentTemplate = (layout: LabelLayout) => `<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Etiquetas de produtos</title>
+<style>
+  @page { ${layout === 'sheet' ? 'size: A4 portrait; margin: 8mm;' : 'margin: 0;'} }
+  body { margin: 0; font: 9pt Arial, sans-serif; color: #000; }
+  section { break-inside: avoid; }
+  section + section { break-before: page; }
+  .sheet { display: grid; grid-template-columns: repeat(${sheetColumns}, 60mm);
+    grid-auto-rows: 30mm; gap: 2mm; }
+  article { box-sizing: border-box; width: 100%; padding: 2mm;
+    text-align: center; break-inside: avoid; }
+  strong, .detail { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  svg { display: block; width: 100%; max-width: var(--barcode-width);
+    height: 10mm; margin: 1mm auto 0; }
+  code { font-size: 8pt; overflow-wrap: anywhere; }
+</style></head><body></body></html>`;
+
+/** Abre a impressão nativa com etiquetas paginadas conforme a mídia. */
+export function printLabels(jobs: LabelJob[], layout: LabelLayout, onError: () => void) {
+  const printId = 'product-label-print-frame';
+  document.getElementById(printId)?.remove();
+  const frame = document.createElement('iframe');
+  frame.id = printId;
+  frame.title = 'Documento para impressão de etiquetas';
+  frame.setAttribute('aria-hidden', 'true');
+  frame.tabIndex = -1;
+  frame.style.cssText = 'position:fixed;width:0;height:0;border:0;pointer-events:none';
+  frame.srcdoc = documentTemplate(layout);
+  frame.onload = () => {
+    const target = frame.contentWindow;
+    const doc = frame.contentDocument;
+    if (!target || !doc) {
+      frame.remove();
+      onError();
+      return;
+    }
+
+    const labels: Node[] = [];
+    for (const { product, detail, barcode, copies } of jobs) {
+      const encoding = encodeBarcode(barcode);
+      if (!encoding) {
+        frame.remove();
+        onError();
+        return;
+      }
+      const article = doc.createElement('article');
+      const title = doc.createElement('strong');
+      title.textContent = product;
+      const meta = doc.createElement('span');
+      meta.className = 'detail';
+      meta.textContent = detail;
+      const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', `0 0 ${encoding.width} 1`);
+      svg.setAttribute('preserveAspectRatio', 'none');
+      svg.style.setProperty('--barcode-width', `${encoding.width * 0.33}mm`);
+      const bars = doc.createElementNS(svg.namespaceURI, 'path');
+      bars.setAttribute(
+        'd',
+        encoding.bars.map(([x, width]) => `M${x},0h${width}v1h-${width}z`).join(' '),
+      );
+      svg.append(bars);
+      const text = doc.createElement('code');
+      text.textContent = barcode;
+      article.append(title, meta, svg, text);
+      for (let copy = 0; copy < copies; copy++) labels.push(article.cloneNode(true));
+    }
+
+    for (const page of paginateLabels(labels, layout)) {
+      const section = doc.createElement('section');
+      section.className = layout;
+      section.append(...page);
+      doc.body.append(section);
+    }
+
+    target.addEventListener('afterprint', () => frame.remove(), { once: true });
+    try {
+      target.print();
+    } catch {
+      frame.remove();
+      onError();
+    }
+  };
+  document.body.append(frame);
+}

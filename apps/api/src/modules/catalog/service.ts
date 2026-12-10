@@ -23,6 +23,7 @@ import type { Db, ObserveDatabaseTiming } from '../../db/pool.js';
 import { AppError, errors, PG, pgConstraint, pgErrorCode } from '../../shared/errors.js';
 import { escapeLike } from '../../shared/validate.js';
 import { recordAudit } from '../audit/service.js';
+import { lockCatalogBarcodes, nextInternalBarcode } from './repo.js';
 
 interface ProductRow {
   id: string;
@@ -38,6 +39,7 @@ interface VariantRow {
   product_id: string;
   sku: string;
   barcode: string | null;
+  barcode_generated: boolean;
   size: string | null;
   color: string | null;
   price_cents: number;
@@ -49,7 +51,7 @@ interface VariantRow {
 
 const VARIANT_SELECT = `
   select v.id, v.product_id, v.sku, v.barcode, v.size, v.color, v.price_cents, v.cost_cents,
-         v.min_stock, v.active, coalesce(s.quantity, 0)::int as stock
+         v.barcode_generated, v.min_stock, v.active, coalesce(s.quantity, 0)::int as stock
   from product_variants v
   left join stock_levels s on s.variant_id = v.id`;
 
@@ -58,6 +60,7 @@ const variantDTO = (v: VariantRow): VariantDTO => ({
   productId: v.product_id,
   sku: v.sku,
   barcode: v.barcode,
+  barcodeGenerated: v.barcode_generated,
   size: v.size,
   color: v.color,
   priceCents: v.price_cents,
@@ -82,6 +85,9 @@ function translateCatalogError(err: unknown): never {
   if (err instanceof AppError) throw err;
   const code = pgErrorCode(err);
   const constraint = pgConstraint(err);
+  if (constraint === 'product_variants_generated_barcode_immutable') {
+    throw errors.conflict('BARCODE_IMMUTABLE', 'O código de barras interno é permanente');
+  }
   if (code === PG.uniqueViolation) {
     if (constraint === 'product_variants_sku_uq') {
       throw errors.conflict('SKU_IN_USE', 'Já existe uma variante com este SKU');
@@ -235,21 +241,24 @@ async function insertVariant(
   productId: string,
   input: VariantCreateInput,
   actorId: string,
+  reservedBarcodes: string[] = [],
 ): Promise<string> {
+  const barcode = input.barcode ?? (await nextInternalBarcode(tx, reservedBarcodes));
   const variant = await one<{ id: string }>(
     tx,
     `insert into product_variants
-       (product_id, sku, barcode, size, color, price_cents, cost_cents, min_stock)
-     values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+       (product_id, sku, barcode, size, color, price_cents, cost_cents, min_stock, barcode_generated)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
     [
       productId,
       input.sku,
-      input.barcode ?? null,
+      barcode,
       input.size ?? null,
       input.color ?? null,
       input.priceCents,
       input.costCents,
       input.minStock,
+      input.barcode == null,
     ],
   );
   if (input.initialStock > 0) {
@@ -285,6 +294,8 @@ export async function createProduct(
       );
       if (existing) return { product: await getProduct(tx, existing.id), created: false };
 
+      await lockCatalogBarcodes(tx);
+      const reservedBarcodes = input.variants.flatMap(({ barcode }) => (barcode ? [barcode] : []));
       const product = await one<{ id: string }>(
         tx,
         `insert into products (name, description, category_id, idempotency_key)
@@ -292,7 +303,7 @@ export async function createProduct(
         [input.name, input.description ?? null, input.categoryId ?? null, input.idempotencyKey],
       );
       for (const variant of input.variants) {
-        await insertVariant(tx, product.id, variant, actorId);
+        await insertVariant(tx, product.id, variant, actorId, reservedBarcodes);
       }
       await recordAudit(tx, {
         actorId,
@@ -359,6 +370,7 @@ export async function addVariant(
 ): Promise<ProductDTO> {
   try {
     return await withTransaction(pool, async (tx) => {
+      await lockCatalogBarcodes(tx);
       const exists = await maybeOne(tx, 'select 1 from products where id = $1 for update', [
         productId,
       ]);
@@ -405,6 +417,7 @@ export async function updateVariant(
   params.push(id);
   try {
     return await withTransaction(pool, async (tx) => {
+      if ('barcode' in input) await lockCatalogBarcodes(tx);
       const res = await tx.query(
         `update product_variants set ${sets.join(', ')} where id = $${params.length}`,
         params,
@@ -423,6 +436,37 @@ export async function updateVariant(
   } catch (err) {
     return translateCatalogError(err);
   }
+}
+
+export async function ensureVariantBarcode(
+  pool: pg.Pool,
+  id: string,
+  actorId: string,
+): Promise<VariantDTO> {
+  return withTransaction(pool, async (tx) => {
+    await lockCatalogBarcodes(tx);
+    const row = await maybeOne<VariantRow>(
+      tx,
+      `${VARIANT_SELECT} where v.id = $1 for update of v`,
+      [id],
+    );
+    if (!row) throw errors.notFound('Variante');
+    if (row.barcode) return variantDTO(row);
+
+    const barcode = await nextInternalBarcode(tx);
+    await tx.query(
+      'update product_variants set barcode = $1, barcode_generated = true where id = $2',
+      [barcode, id],
+    );
+    await recordAudit(tx, {
+      actorId,
+      action: 'variant.barcode.generate',
+      entity: 'variant',
+      entityId: id,
+      payload: { barcode },
+    });
+    return variantDTO({ ...row, barcode, barcode_generated: true });
+  });
 }
 
 // ---------- Busca para o balcão (PDV) ----------
@@ -461,7 +505,7 @@ export async function searchSellableVariants(
        and (coalesce(v.barcode = $1, false) or lower(v.sku) = lower($1)
             or v.sku ilike $2 or p.name ilike $2
             or (coalesce(v.size, '') || ' ' || coalesce(v.color, '')) ilike $2)
-     order by (coalesce(v.barcode = $1, false) or lower(v.sku) = lower($1)) desc,
+     order by coalesce(v.barcode = $1, false) desc, (lower(v.sku) = lower($1)) desc,
               lower(p.name), v.sku
      limit 20`,
         [q, like],

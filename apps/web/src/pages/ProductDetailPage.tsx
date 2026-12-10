@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { History, PackagePlus, Pencil, Plus, SlidersHorizontal } from 'lucide-react';
+import { History, PackagePlus, Pencil, Plus, Printer, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -9,13 +9,17 @@ import { ErrorNotice, PageHeader, StockBadge } from '@/components/shared';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { StockAdjustDialog, StockEntryDialog, StockHistoryDialog } from '@/components/StockDialogs';
 import { AddVariantDialog, EditVariantDialog } from '@/components/VariantDialogs';
+import { ProductLabelsDialog } from '@/components/ProductLabelsDialog';
 import { Button } from '@/components/ui/button';
 import { Badge, Card, Table, Td, Th } from '@/components/ui/display';
 import { useAuth } from '@/hooks/useAuth';
 import { api } from '@/lib/api';
 
 type DialogState =
-  { kind: 'entry' | 'adjust' | 'history' | 'edit'; variant: VariantDTO } | { kind: 'add' } | null;
+  | { kind: 'entry' | 'adjust' | 'history' | 'edit'; variant: VariantDTO }
+  | { kind: 'add' }
+  | { kind: 'labels'; variantId?: string }
+  | null;
 
 export function ProductDetailPage() {
   const { id = '' } = useParams();
@@ -55,6 +59,11 @@ export function ProductDetailPage() {
             <Button variant="ghost" asChild>
               <Link to="/produtos">Voltar</Link>
             </Button>
+            {product.variants.length > 0 && (
+              <Button variant="outline" onClick={() => setDialog({ kind: 'labels' })}>
+                <Printer /> Etiquetas
+              </Button>
+            )}
             {canWrite && (
               <>
                 <Button
@@ -114,6 +123,14 @@ export function ProductDetailPage() {
                 </Td>
                 <Td>
                   <div className="flex justify-end gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Etiqueta de ${v.sku}`}
+                      onClick={() => setDialog({ kind: 'labels', variantId: v.id })}
+                    >
+                      <Printer />
+                    </Button>
                     {canEntry && (
                       <Button
                         variant="ghost"
@@ -161,6 +178,14 @@ export function ProductDetailPage() {
       </Card>
 
       {dialog?.kind === 'add' && <AddVariantDialog product={product} open onOpenChange={close} />}
+      {dialog?.kind === 'labels' && (
+        <ProductLabelsDialog
+          product={product}
+          variantId={dialog.variantId}
+          canWrite={canWrite}
+          onOpenChange={close}
+        />
+      )}
       {dialog?.kind === 'entry' && (
         <StockEntryDialog
           key={dialog.variant.id}

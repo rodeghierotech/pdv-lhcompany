@@ -318,9 +318,9 @@ export function PosPage() {
         queryFn: async () => ({ items: await searchVariants(text) }),
         staleTime: 0,
       });
-      const exact = items.find(
-        (v) => v.barcode === text || v.sku.toLowerCase() === text.toLowerCase(),
-      );
+      const exact =
+        items.find((v) => v.barcode === text) ??
+        items.find((v) => v.sku.toLowerCase() === text.toLowerCase());
       const pick = exact ?? (items.length === 1 ? items[0] : undefined);
       if (pick) {
         addVariant(pick);

@@ -170,6 +170,7 @@ export interface VariantDTO {
   productId: string;
   sku: string;
   barcode: string | null;
+  barcodeGenerated?: boolean;
   size: string | null;
   color: string | null;
   priceCents: number;

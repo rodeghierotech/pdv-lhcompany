@@ -32,6 +32,9 @@ Button, Input, Label, Badge, Card, Table, Dialog, Toaster (sonner). Novos compon
 
 ## Padrões de interface
 
+- No detalhe do produto, **Etiquetas** abre a seleção de cópias por variante. O botão da linha abre o mesmo diálogo para uma única variante, com uma cópia inicial. Para variantes sem código, quem pode editar o catálogo pode escolher **Gerar código** no diálogo.
+- O diálogo seleciona Folha A4 para várias cópias e Bobina térmica para uma cópia, com possibilidade de escolher qualquer formato. A folha A4 comporta até 24 etiquetas de 60 × 30 mm em três colunas. Na bobina, cada página contém uma etiqueta no tamanho de mídia selecionado no navegador. Cada etiqueta mostra produto, cor e tamanho quando cadastrados, barras Code 128 e o código em texto.
+
 - **Painel (`/painel`)**: KPIs com a definição visível (faturamento ≠ recebido); gráfico SVG de barras agrupadas com `role="img"` e `<title>` por dia; grids usam `min-w-0` nos filhos para tabelas rolarem dentro do cartão em telas estreitas.
 - **Login**: cartão central com a marca da loja, campos de e-mail e senha e ação de entrar. O campo mantém o rótulo acessível “Senha” e o controle alterna entre “Mostrar senha” e “Ocultar senha”. Os campos usam as cores do tema.
 - **Canais no Painel**: Todos os canais mostra o total da loja com a composição PDV e Nuvemshop. PDV físico mostra o detalhamento da operação presencial. Nuvemshop mostra indicadores de pedidos sincronizados, gráfico por dia, quantidades por produto e pedidos recentes. Exportações da operação física são identificadas como PDV.

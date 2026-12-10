@@ -122,14 +122,15 @@ export async function searchLocalVariants(q: string, limit = 30): Promise<Sellab
   if (!needle) return [];
   const db = await getDb();
   const all = await db.getAll('variants');
-  return all
-    .filter((v) =>
+  const exact = all.find((variant) => variant.barcode === q.trim());
+  const matches = all.filter(
+    (v) =>
+      v !== exact &&
       [v.productName, v.sku, v.barcode ?? '', v.size ?? '', v.color ?? ''].some((f) =>
         norm(f).includes(needle),
       ),
-    )
-    .slice(0, limit)
-    .map(toSellable);
+  );
+  return (exact ? [exact, ...matches] : matches).slice(0, limit).map(toSellable);
 }
 
 // ---------------------------------------------------------------------------

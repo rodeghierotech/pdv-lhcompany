@@ -17,11 +17,15 @@ export function VariantFields({
   onChange,
   idPrefix,
   showInitialStock,
+  editing = false,
+  barcodeGenerated = false,
 }: {
   value: VariantForm;
   onChange: (next: VariantForm) => void;
   idPrefix: string;
   showInitialStock: boolean;
+  editing?: boolean;
+  barcodeGenerated?: boolean;
 }) {
   const set = (key: keyof VariantForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
     onChange({ ...value, [key]: e.target.value });
@@ -31,9 +35,21 @@ export function VariantFields({
       <Field label="SKU *" htmlFor={id('sku')} className="col-span-2">
         <Input id={id('sku')} value={value.sku} onChange={set('sku')} maxLength={64} />
       </Field>
-      <Field label="Código de barras" htmlFor={id('barcode')} className="col-span-2">
-        <Input id={id('barcode')} value={value.barcode} onChange={set('barcode')} maxLength={64} />
-      </Field>
+      {editing ? (
+        <Field label="Código de barras" htmlFor={id('barcode')} className="col-span-2">
+          <Input
+            id={id('barcode')}
+            value={value.barcode}
+            onChange={set('barcode')}
+            readOnly={barcodeGenerated}
+            maxLength={64}
+          />
+        </Field>
+      ) : (
+        <p className="col-span-2 self-center text-sm text-muted-foreground">
+          Código de barras gerado ao salvar.
+        </p>
+      )}
       <Field label="Tamanho" htmlFor={id('size')}>
         <Input id={id('size')} value={value.size} onChange={set('size')} maxLength={20} />
       </Field>
@@ -154,7 +170,7 @@ export function EditVariantDialog({
     setFormError(null);
     mutation.mutate({
       sku: parsed.value.sku,
-      barcode: parsed.value.barcode ?? null,
+      ...(!variant.barcodeGenerated && { barcode: parsed.value.barcode ?? null }),
       size: parsed.value.size ?? null,
       color: parsed.value.color ?? null,
       priceCents: parsed.value.priceCents,
@@ -171,7 +187,14 @@ export function EditVariantDialog({
         description="O estoque não é editado aqui: use entrada ou ajuste, que ficam registrados no histórico."
       >
         <form onSubmit={onSubmit} className="space-y-4">
-          <VariantFields value={form} onChange={setForm} idPrefix="edit" showInitialStock={false} />
+          <VariantFields
+            value={form}
+            onChange={setForm}
+            idPrefix="edit"
+            showInitialStock={false}
+            editing
+            barcodeGenerated={variant.barcodeGenerated}
+          />
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
             Variante ativa
