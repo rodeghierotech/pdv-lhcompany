@@ -240,6 +240,7 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Ve
 ## Cadastro de clientes
 
 - [x] Data de nascimento opcional no cadastro de clientes, inclusive no cadastro rápido do caixa. Nome é suficiente para cadastrar sem CPF/CNPJ.
+- [x] Aviso no Painel com links para os clientes ativos que fazem aniversário no dia.
 
 ## Despesas do caixa
 

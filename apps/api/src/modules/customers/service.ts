@@ -87,6 +87,16 @@ export async function getCustomer(db: Db, id: string): Promise<CustomerDTO> {
   return toDTO(row);
 }
 
+export function listTodaysBirthdays(db: Db): Promise<Pick<CustomerDTO, 'id' | 'name'>[]> {
+  return many(
+    db,
+    `select id, name from customers
+     where active and to_char(birth_date, 'MM-DD') =
+       to_char(now() at time zone 'America/Sao_Paulo', 'MM-DD')
+     order by name, id`,
+  );
+}
+
 export async function listCustomers(
   pool: pg.Pool,
   query: CustomerListQuery,

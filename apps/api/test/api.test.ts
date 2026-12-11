@@ -177,6 +177,49 @@ describe('entregas e lotes de estoque', () => {
 });
 
 describe('cadastro de clientes', () => {
+  it('lista os aniversariantes ativos de hoje sem divulgar a data de nascimento', async () => {
+    const {
+      rows: [dates],
+    } = await ctx.pool.query<{ today: string; tomorrow: string }>(`
+      select '2000-' || to_char(local_day, 'MM-DD') as today,
+             '2000-' || to_char(local_day + 1, 'MM-DD') as tomorrow
+      from (select (now() at time zone 'America/Sao_Paulo')::date as local_day) d
+    `);
+    if (!dates) throw new Error('Data local do PostgreSQL indisponível no teste');
+    const active = await inject('POST', '/customers', vendedor, {
+      name: 'Aniversariante ativo',
+      birthDate: dates.today,
+    });
+    const inactive = await inject('POST', '/customers', vendedor, {
+      name: 'Aniversariante inativo',
+      birthDate: dates.today,
+    });
+    const tomorrow = await inject('POST', '/customers', vendedor, {
+      name: 'Aniversariante de amanhã',
+      birthDate: dates.tomorrow,
+    });
+    const withoutDate = await inject('POST', '/customers', vendedor, { name: 'Sem data' });
+    for (const customer of [active, inactive, tomorrow, withoutDate]) {
+      expect(customer.statusCode).toBe(201);
+    }
+    expect(
+      (
+        await inject('PATCH', `/customers/${inactive.json().customer.id}`, gerente, {
+          active: false,
+        })
+      ).statusCode,
+    ).toBe(200);
+    const path = '/customers/birthdays/today';
+    expect((await inject('GET', path)).statusCode).toBe(401);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await inject('GET', path, vendedor);
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({
+        items: [{ id: active.json().customer.id, name: 'Aniversariante ativo' }],
+      });
+    }
+  });
+
   it('cadastra sem CPF, mantém a data ao editar outro campo e permite limpar a data', async () => {
     const created = await inject('POST', '/customers', vendedor, {
       name: 'Cliente com aniversário',

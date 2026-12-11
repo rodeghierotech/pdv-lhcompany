@@ -8,7 +8,13 @@ import {
 } from '@pdv/shared';
 import { errors } from '../../shared/errors.js';
 import { parse } from '../../shared/validate.js';
-import { createCustomer, getCustomer, listCustomers, updateCustomer } from './service.js';
+import {
+  createCustomer,
+  getCustomer,
+  listCustomers,
+  listTodaysBirthdays,
+  updateCustomer,
+} from './service.js';
 import type pg from 'pg';
 
 const idParams = z.object({ id: z.string().uuid() });
@@ -20,6 +26,10 @@ export const customerRoutes: FastifyPluginAsync<{ pool: pg.Pool }> = async (app,
   app.get('/customers', read, async (request) =>
     listCustomers(pool, parse(customerListQuerySchema, request.query)),
   );
+
+  app.get('/customers/birthdays/today', read, async () => ({
+    items: await listTodaysBirthdays(pool),
+  }));
 
   app.get('/customers/:id', read, async (request) => {
     const { id } = parse(idParams, request.params);
