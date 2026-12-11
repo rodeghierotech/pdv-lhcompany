@@ -1,11 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { Cake, Download } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { formatBRL, PAYMENT_METHOD_LABEL } from '@pdv/shared';
 import type {
-  CustomerDTO,
   DailyPointDTO,
   RecentMovementDTO,
   ReportSummaryDTO,
@@ -13,6 +12,7 @@ import type {
   TopProductDTO,
 } from '@pdv/shared';
 import { DailyChart } from '@/components/DailyChart';
+import { CustomerBirthdayCard } from '@/components/CustomerBirthdays';
 import { LEDGER_LABEL } from '@/components/CashSessionView';
 import { ErrorNotice, PageHeader } from '@/components/shared';
 import { LoadingSkeleton, TableSkeleton } from '@/components/ui/skeleton';
@@ -211,12 +211,6 @@ export function DashboardPage() {
   const valid = range.from !== '' && range.to !== '' && range.from <= range.to;
   const query = valid ? range : null;
 
-  const birthdays = useQuery({
-    queryKey: ['customers', 'birthdays', 'today'],
-    queryFn: () => api<{ items: Pick<CustomerDTO, 'id' | 'name'>[] }>('/customers/birthdays/today'),
-    staleTime: 60_000,
-    refetchInterval: 60_000,
-  });
   const summary = useQuery({
     queryKey: ['reports', 'summary', query],
     queryFn: () => api<{ summary: ReportSummaryDTO }>('/reports/summary', { query: query! }),
@@ -290,25 +284,7 @@ export function DashboardPage() {
         }
       />
 
-      {!!birthdays.data?.items.length && (
-        <section
-          aria-labelledby="today-birthdays"
-          className="mb-4 rounded-md border bg-muted/40 px-4 py-3 text-sm"
-        >
-          <h2 id="today-birthdays" className="flex items-center gap-2 font-semibold">
-            <Cake className="size-4" aria-hidden="true" /> Aniversariantes de hoje
-          </h2>
-          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-            {birthdays.data.items.map((customer) => (
-              <li key={customer.id}>
-                <Link to={`/clientes/${customer.id}`} className="underline underline-offset-2">
-                  {customer.name}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <CustomerBirthdayCard />
 
       <div role="group" aria-label="Canal de venda" className="mb-4 flex flex-wrap gap-2">
         {CHANNELS.map(({ value, label }) => (

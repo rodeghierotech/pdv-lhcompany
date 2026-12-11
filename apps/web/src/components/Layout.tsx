@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { Suspense, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { CustomerBirthdayPopup } from '@/components/CustomerBirthdays';
 import { Badge } from '@/components/ui/display';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/dialog';
@@ -268,6 +269,7 @@ export function Layout() {
           <Outlet />
         </Suspense>
       </main>
+      {user && can('customer:read') && <CustomerBirthdayPopup key={user.id} userId={user.id} />}
       <nav
         aria-label="Principal no celular"
         className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"

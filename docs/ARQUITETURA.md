@@ -155,6 +155,8 @@ As despesas avulsas e mensais usam dinheiro, Pix, débito ou crédito. As despes
 
 A rota `GET /customers/birthdays/today` exige `customer:read` e compara dia e mês no fuso da loja. Retorna somente identificador e nome dos clientes ativos.
 
+O Painel e o aviso flutuante compartilham a consulta. O layout autenticado guarda no navegador a dispensa do aviso por usuário e dia no fuso da loja.
+
 A migration 014 adiciona `customers.birth_date` como `date` opcional, sem preencher cadastros existentes. A API recebe datas civis em formato ISO e rejeita datas futuras no fuso da loja. O CPF/CNPJ pode ser omitido, enviado vazio ou removido. Quando informado, é normalizado para dígitos e sujeito à unicidade já existente. A data de nascimento fica fora do catálogo offline e seu valor não é replicado na auditoria.
 
 ### Código de barras interno (migration 010)
