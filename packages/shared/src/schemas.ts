@@ -14,6 +14,17 @@ const emptyToUndefined = (v: unknown) => (v === '' ? undefined : v);
 const optionalText = (max: number) =>
   z.preprocess(emptyToUndefined, z.string().trim().max(max).optional());
 
+export function isRealDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+export const dateOnly = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data deve ser AAAA-MM-DD')
+  .refine(isRealDate, 'Data inexistente');
+
 // ---------- Auth ----------
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(200),
@@ -215,17 +226,22 @@ export interface ApiErrorBody {
 
 // ---------- Clientes ----------
 const documentField = z.preprocess(
-  (v) => (typeof v === 'string' ? v.replace(/\D/g, '') || undefined : v),
+  (v) => (typeof v === 'string' ? (v.trim() ? v.replace(/\D/g, '') : null) : v),
   z
     .string()
     .regex(/^(\d{11}|\d{14})$/, 'Documento deve ter 11 (CPF) ou 14 (CNPJ) dígitos')
-    .optional(),
+    .nullable(),
 );
+
+const birthDateField = dateOnly
+  .refine((value) => !value.startsWith('0000-'), 'Ano de nascimento inválido')
+  .nullable();
 
 export const customerCreateSchema = z.object({
   name: z.string().trim().min(2).max(120),
-  document: documentField,
+  document: documentField.optional(),
   phone: optionalText(30),
+  birthDate: birthDateField.optional(),
   /** null/ausente = sem limite de crédito. */
   creditLimitCents: cents.nullable().optional(),
 });
@@ -234,8 +250,9 @@ export type CustomerCreateInput = z.infer<typeof customerCreateSchema>;
 export const customerUpdateSchema = z
   .object({
     name: z.string().trim().min(2).max(120),
-    document: z.string().trim().max(20).nullable(),
+    document: z.string().trim().max(20).nullable().pipe(documentField),
     phone: z.string().trim().max(30).nullable(),
+    birthDate: birthDateField,
     creditLimitCents: cents.nullable(),
     active: z.boolean(),
   })
@@ -273,17 +290,6 @@ export const paymentInputSchema = z.object({
 export type PaymentInput = z.infer<typeof paymentInputSchema>;
 
 /** Data real do calendário (rejeita 2026-02-30, que o JS aceitaria rolando para março). */
-export function isRealDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const d = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
-}
-
-export const dateOnly = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data deve ser AAAA-MM-DD')
-  .refine(isRealDate, 'Data inexistente');
-
 const uniqueBy = <T>(items: T[], key: (item: T) => string) =>
   new Set(items.map(key)).size === items.length;
 
@@ -361,6 +367,7 @@ export interface CustomerDTO {
   name: string;
   document: string | null;
   phone: string | null;
+  birthDate: string | null;
   creditLimitCents: number | null;
   active: boolean;
   /** Saldo devedor atual (vendas não canceladas). */
@@ -475,14 +482,57 @@ export const cashCloseSchema = z.object({
 });
 export type CashCloseInput = z.infer<typeof cashCloseSchema>;
 
-export const cashMovementSchema = z.object({
-  idempotencyKey,
-  kind: z.enum(CASH_MOVEMENT_KINDS),
-  amountCents: z.number().int().min(1).max(MAX_SALE_SUBTOTAL_CENTS),
-  description: z.string().trim().min(3).max(200),
-  category: optionalText(60),
-});
+export const cashMovementSchema = z
+  .object({
+    idempotencyKey,
+    kind: z.enum(CASH_MOVEMENT_KINDS),
+    amountCents: z.number().int().min(1).max(MAX_SALE_SUBTOTAL_CENTS),
+    description: z.string().trim().min(3).max(200),
+    category: optionalText(60),
+    paymentMethod: z.enum(PAYMENT_METHODS).optional(),
+  })
+  .refine(
+    (movement) =>
+      movement.kind === 'despesa' ||
+      !movement.paymentMethod ||
+      movement.paymentMethod === 'dinheiro',
+    { path: ['paymentMethod'], message: 'Sangria e suprimento usam dinheiro' },
+  );
 export type CashMovementInput = z.infer<typeof cashMovementSchema>;
+
+const expenseMonth = z.string().regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/, 'Informe um mês válido');
+
+export const recurringExpenseCreateSchema = z.object({
+  idempotencyKey,
+  description: z.string().trim().min(3).max(200),
+  amountCents: z.number().int().min(1).max(MAX_SALE_SUBTOTAL_CENTS),
+  dueDay: z.number().int().min(1).max(31),
+});
+export type RecurringExpenseCreateInput = z.infer<typeof recurringExpenseCreateSchema>;
+
+export const recurringExpenseListSchema = z.object({ month: expenseMonth.optional() });
+
+export const recurringExpensePaymentSchema = z.object({
+  idempotencyKey,
+  month: expenseMonth,
+  paymentMethod: z.enum(PAYMENT_METHODS),
+});
+export type RecurringExpensePaymentInput = z.infer<typeof recurringExpensePaymentSchema>;
+
+export interface RecurringExpenseDTO {
+  id: string;
+  description: string;
+  amountCents: number;
+  dueDate: string;
+  paymentMethod: PaymentMethod | null;
+  movementId: string | null;
+}
+
+export interface RecurringExpensesDTO {
+  currentMonth: string;
+  month: string;
+  items: RecurringExpenseDTO[];
+}
 
 export const cashMovementReverseSchema = z.object({
   idempotencyKey,
@@ -573,6 +623,7 @@ export interface CashReportDTO {
   suprimentoCents: number;
   sangriaCents: number;
   despesaCents: number;
+  cashExpensesCents: number;
   /** Estornos de movimentos (sinal já aplicado em `movementsNetCents`). */
   movementReversalsCents: number;
   movementsNetCents: number;

@@ -455,8 +455,11 @@ export async function getRecent(pool: pg.Pool, limit = 10): Promise<RecentMoveme
        from payments pm join users u on u.id = pm.created_by join sales s on s.id = pm.sale_id
        union all
        select m.id, (case m.kind when 'estorno' then 'estorno_movimento' else m.kind end), m.created_at,
-              m.amount_cents, null, u.name, m.description, null, null
+              m.amount_cents,
+              case when m.kind = 'despesa' or original.kind = 'despesa' then m.payment_method end,
+              u.name, m.description, null, null
        from cash_movements m join users u on u.id = m.created_by
+       left join cash_movements original on original.id = m.reverses_movement_id
      ) x order by at desc, id limit $1`,
     [limit],
   );

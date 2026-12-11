@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { parseBRLToCents } from '@pdv/shared';
 import { invalidateCash, SessionPanel } from '@/components/CashSessionView';
+import { RecurringExpenses } from '@/components/RecurringExpenses';
 import { ErrorNotice, PageHeader } from '@/components/shared';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -125,6 +126,7 @@ export function CashPage() {
       ) : (
         <p className="text-muted-foreground">Sem permissão para abrir caixa.</p>
       )}
+      {can('cash:movement') && <RecurringExpenses cashOpen={Boolean(data?.session)} />}
     </>
   );
 }

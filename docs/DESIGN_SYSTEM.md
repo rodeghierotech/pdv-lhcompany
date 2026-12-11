@@ -32,6 +32,10 @@ Button, Input, Label, Badge, Card, Table, Dialog, Toaster (sonner). Novos compon
 
 ## Padrões de interface
 
+- No caixa, **Despesas mensais** mostra a competência, vencimento, valor e situação. Para registrar uma pendência, o operador escolhe a forma de pagamento e confirma. O mesmo seletor aparece no diálogo de despesa avulsa.
+
+- Nos formulários de cliente, a data de nascimento é opcional. No cadastro completo, o rótulo **CPF/CNPJ (opcional)** indica que o nome basta. A ficha exibe o aniversário quando preenchido.
+
 - No detalhe do produto, **Etiquetas** abre a seleção de cópias por variante. O botão da linha abre o mesmo diálogo para uma única variante, com uma cópia inicial. Para variantes sem código, quem pode editar o catálogo pode escolher **Gerar código** no diálogo.
 - A lixeira da variante abre um diálogo com **Arquivar** e **Excluir definitivamente**. Uma variante arquivada aparece como inativa, e pode ser reativada na edição.
 - **Remover produto** oferece as mesmas opções no detalhe do produto. O diálogo informa que a exclusão inclui as variantes. Após arquivar, o botão **Reativar** fica disponível.

@@ -28,6 +28,7 @@ export function CustomerFormDialog({
   const [name, setName] = useState(customer?.name ?? '');
   const [document, setDocument] = useState(customer?.document ?? '');
   const [phone, setPhone] = useState(customer?.phone ?? '');
+  const [birthDate, setBirthDate] = useState(customer?.birthDate ?? '');
   const [limit, setLimit] = useState(
     customer?.creditLimitCents != null ? centsToInput(customer.creditLimitCents) : '',
   );
@@ -42,6 +43,7 @@ export function CustomerFormDialog({
         name: name.trim(),
         document: document.trim() || null,
         phone: phone.trim() || null,
+        ...(birthDate !== (customer?.birthDate ?? '') ? { birthDate: birthDate || null } : {}),
         ...(canCredit ? { creditLimitCents: limitCents } : {}),
         ...(customer ? { active } : {}),
       };
@@ -53,6 +55,7 @@ export function CustomerFormDialog({
               name: body.name,
               ...(body.document ? { document: body.document } : {}),
               ...(body.phone ? { phone: body.phone } : {}),
+              ...(body.birthDate ? { birthDate: body.birthDate } : {}),
               ...(canCredit && limitCents !== null ? { creditLimitCents: limitCents } : {}),
             },
           });
@@ -81,11 +84,25 @@ export function CustomerFormDialog({
           <Input id="c-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
         </Field>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="CPF/CNPJ" htmlFor="c-doc">
-            <Input id="c-doc" value={document} onChange={(e) => setDocument(e.target.value)} />
+          <Field label="CPF/CNPJ (opcional)" htmlFor="c-doc">
+            <Input
+              id="c-doc"
+              inputMode="numeric"
+              maxLength={20}
+              value={document}
+              onChange={(e) => setDocument(e.target.value)}
+            />
           </Field>
           <Field label="Telefone" htmlFor="c-phone">
             <Input id="c-phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          </Field>
+          <Field label="Data de nascimento (opcional)" htmlFor="c-birth-date">
+            <Input
+              id="c-birth-date"
+              type="date"
+              value={birthDate}
+              onChange={(e) => setBirthDate(e.target.value)}
+            />
           </Field>
         </div>
         {canCredit && (

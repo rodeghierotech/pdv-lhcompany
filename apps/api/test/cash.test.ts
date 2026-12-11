@@ -52,6 +52,123 @@ async function newOperator(
   return { id: user.id, token, sessionId };
 }
 
+describe('despesas mensais e formas de pagamento', () => {
+  it('registra despesa por Pix e seu estorno sem movimentar a gaveta', async () => {
+    const op = await newOperator('gerente', 1000);
+    const body = {
+      idempotencyKey: `expense-${uid()}`,
+      kind: 'despesa',
+      amountCents: 4000,
+      description: 'Conta por Pix',
+      paymentMethod: 'pix',
+    };
+    const expense = await inject('POST', '/cash/movements', op.token, body);
+    expect(expense.statusCode).toBe(201);
+    expect((await inject('POST', '/cash/movements', op.token, body)).statusCode).toBe(200);
+    expect(
+      (await inject('POST', '/cash/movements', op.token, { ...body, paymentMethod: 'debito' }))
+        .statusCode,
+    ).toBe(409);
+    const current = (await inject('GET', '/cash/current', op.token)).json().report;
+    expect(current).toMatchObject({
+      expectedCashCents: 1000,
+      despesaCents: 4000,
+      cashExpensesCents: 0,
+    });
+    const reverse = await inject('POST', `/cash/movements/${expense.json().id}/reverse`, op.token, {
+      idempotencyKey: `reverse-${uid()}`,
+      reason: 'Pagamento incorreto',
+    });
+    expect(reverse.statusCode).toBe(201);
+    const ledger = (
+      await inject('GET', `/cash/sessions/${op.sessionId}/movements`, op.token)
+    ).json().items;
+    expect(ledger.filter((row: { method: string }) => row.method === 'pix')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: 'despesa', cashEffect: 'nenhum' }),
+        expect.objectContaining({ type: 'estorno_movimento', cashEffect: 'nenhum' }),
+      ]),
+    );
+    expect((await inject('GET', '/cash/current', op.token)).json().report.expectedCashCents).toBe(
+      1000,
+    );
+  });
+
+  it('aguarda confirmação, evita duplicidade mensal e libera novo pagamento após estorno', async () => {
+    const manager = await newOperator('gerente', 1000);
+    const seller = await newOperator('vendedor');
+    const root = '/cash/recurring-expenses';
+    const planBody = {
+      idempotencyKey: `schedule-${uid()}`,
+      description: 'Aluguel mensal',
+      amountCents: 2000,
+      dueDay: 31,
+    };
+    expect((await inject('POST', root, seller.token, planBody)).statusCode).toBe(403);
+    const plan = await inject('POST', root, manager.token, planBody);
+    expect(plan.statusCode).toBe(201);
+    const id = plan.json().id;
+    expect((await inject('POST', root, manager.token, planBody)).json()).toMatchObject({
+      id,
+      replayed: true,
+    });
+    const pending = (await inject('GET', root, manager.token)).json();
+    expect(pending.items).toContainEqual(expect.objectContaining({ id, paymentMethod: null }));
+    const pendingRow = pending.items.find((item: { id: string }) => item.id === id);
+    const expectedLastDay = new Date(
+      Date.UTC(Number(pending.month.slice(0, 4)), Number(pending.month.slice(5, 7)), 0),
+    ).getUTCDate();
+    expect(pendingRow.dueDate).toBe(`${pending.month}-${expectedLastDay}`);
+    expect((await inject('GET', '/cash/current', manager.token)).json().report.despesaCents).toBe(
+      0,
+    );
+    const url = `${root}/${id}/pay`;
+    const payment = {
+      idempotencyKey: `schedule-pay-${uid()}`,
+      month: pending.month,
+      paymentMethod: 'dinheiro',
+    };
+    expect((await inject('POST', url, seller.token, payment)).statusCode).toBe(403);
+    expect((await inject('POST', url, manager.token, payment)).statusCode).toBe(422);
+    expect((await inject('GET', root, manager.token)).json().items).toContainEqual(
+      expect.objectContaining({ id, paymentMethod: null }),
+    );
+    const pix = { ...payment, paymentMethod: 'pix' };
+    const concurrent = await Promise.all([
+      inject('POST', url, manager.token, pix),
+      inject('POST', url, manager.token, { ...pix, idempotencyKey: `schedule-pay-${uid()}` }),
+    ]);
+    expect(concurrent.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    const paid = (await inject('GET', root, manager.token))
+      .json()
+      .items.find((item: { id: string }) => item.id === id);
+    expect(paid.paymentMethod).toBe('pix');
+    expect(
+      (
+        await inject('POST', `/cash/movements/${paid.movementId}/reverse`, manager.token, {
+          idempotencyKey: `schedule-reverse-${uid()}`,
+          reason: 'Corrigir forma de pagamento',
+        })
+      ).statusCode,
+    ).toBe(201);
+    expect((await inject('GET', root, manager.token)).json().items).toContainEqual(
+      expect.objectContaining({ id, paymentMethod: null }),
+    );
+    expect(
+      (
+        await inject('POST', url, manager.token, {
+          ...pix,
+          idempotencyKey: `schedule-pay-${uid()}`,
+          paymentMethod: 'credito',
+        })
+      ).statusCode,
+    ).toBe(201);
+    expect(
+      (await inject('GET', '/cash/current', manager.token)).json().report.expectedCashCents,
+    ).toBe(1000);
+  });
+});
+
 interface V {
   id: string;
   priceCents: number;
@@ -185,9 +302,9 @@ async function assertInvariants() {
     await q(`select s.id from cash_sessions s
              where cash_session_expected(s.id) <> s.opening_cents
                + coalesce((select sum(case when kind = 'recebimento' then amount_cents else -amount_cents end)
-                           from payments where cash_session_id = s.id and method = 'dinheiro'), 0)
+                           from payments where cash_session_id = s.id and method = 'dinheiro' and not regularization), 0)
                + coalesce((select sum(case when direction = 'entrada' then amount_cents else -amount_cents end)
-                           from cash_movements where session_id = s.id), 0)`),
+                           from cash_movements where session_id = s.id and payment_method = 'dinheiro'), 0)`),
   ).toEqual([]);
   expect(
     await q(

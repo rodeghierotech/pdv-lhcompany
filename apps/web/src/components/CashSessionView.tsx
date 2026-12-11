@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { formatBRL, PAYMENT_METHOD_LABEL } from '@pdv/shared';
+import { formatBRL, PAYMENT_METHOD_LABEL, PAYMENT_METHODS } from '@pdv/shared';
 import type {
   CashMovementKind,
   CashReportDTO,
@@ -10,6 +10,7 @@ import type {
   LedgerEntryDTO,
   LedgerEntryType,
   Paginated,
+  PaymentMethod,
 } from '@pdv/shared';
 import { ErrorNotice } from '@/components/shared';
 import { LoadingSkeleton, TableSkeleton } from '@/components/ui/skeleton';
@@ -99,9 +100,9 @@ export function CashReport({ report }: { report: CashReportDTO }) {
               negative={report.sangriaCents > 0}
             />
             <Row
-              label="Despesas"
-              value={`− ${formatBRL(report.despesaCents)}`}
-              negative={report.despesaCents > 0}
+              label="Despesas em dinheiro"
+              value={`− ${formatBRL(report.cashExpensesCents)}`}
+              negative={report.cashExpensesCents > 0}
             />
             {report.movementReversalsCents !== 0 && (
               <Row
@@ -344,12 +345,42 @@ export function Ledger({ sessionId, canReverse }: { sessionId: string; canRevers
   );
 }
 
+export function ExpensePaymentField({
+  value,
+  onChange,
+}: {
+  value: PaymentMethod | '';
+  onChange: (method: PaymentMethod | '') => void;
+}) {
+  return (
+    <Field label="Forma de pagamento" htmlFor="expense-payment-method">
+      <Select
+        id="expense-payment-method"
+        value={value}
+        onChange={(event) =>
+          onChange(PAYMENT_METHODS.find((method) => method === event.target.value) ?? '')
+        }
+      >
+        <option value="" disabled>
+          Selecione
+        </option>
+        {PAYMENT_METHODS.map((method) => (
+          <option key={method} value={method}>
+            {PAYMENT_METHOD_LABEL[method]}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+}
+
 export function MovementDialog({ kind, onClose }: { kind: CashMovementKind; onClose: () => void }) {
   const queryClient = useQueryClient();
   const [type, setType] = useState<CashMovementKind>(kind);
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | ''>('dinheiro');
   const key = useRef(newIdempotencyKey());
   const cents = amount.trim() ? parseBRLToCents(amount) : null;
   const save = useMutation({
@@ -362,6 +393,7 @@ export function MovementDialog({ kind, onClose }: { kind: CashMovementKind; onCl
           amountCents: cents,
           description: description.trim(),
           ...(category.trim() ? { category: category.trim() } : {}),
+          ...(type === 'despesa' ? { paymentMethod } : {}),
         },
       }),
     onSuccess: () => {
@@ -370,11 +402,15 @@ export function MovementDialog({ kind, onClose }: { kind: CashMovementKind; onCl
       onClose();
     },
   });
-  const valid = cents !== null && cents > 0 && description.trim().length >= 3;
+  const valid =
+    cents !== null &&
+    cents > 0 &&
+    description.trim().length >= 3 &&
+    (type !== 'despesa' || Boolean(paymentMethod));
   return (
     <DialogContent
       title="Movimento de caixa"
-      description="Sangria e despesa tiram dinheiro da gaveta; suprimento coloca."
+      description="Sangria e suprimento movimentam a gaveta. Nas despesas, só pagamentos em dinheiro afetam o saldo da gaveta."
     >
       <form
         className="space-y-3"
@@ -414,9 +450,12 @@ export function MovementDialog({ kind, onClose }: { kind: CashMovementKind; onCl
           />
         </Field>
         {type === 'despesa' && (
-          <Field label="Categoria" htmlFor="mov-cat">
-            <Input id="mov-cat" value={category} onChange={(e) => setCategory(e.target.value)} />
-          </Field>
+          <>
+            <ExpensePaymentField value={paymentMethod} onChange={setPaymentMethod} />
+            <Field label="Categoria" htmlFor="mov-cat">
+              <Input id="mov-cat" value={category} onChange={(e) => setCategory(e.target.value)} />
+            </Field>
+          </>
         )}
         <ErrorNotice error={save.error} />
         <div className="flex justify-end gap-2">

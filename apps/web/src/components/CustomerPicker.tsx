@@ -35,6 +35,7 @@ export function CustomerPicker({
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
+  const [newBirthDate, setNewBirthDate] = useState('');
   const q = useDebounced(search.trim(), 250);
 
   const results = useQuery({
@@ -52,6 +53,7 @@ export function CustomerPicker({
       setCreating(false);
       setNewName('');
       setNewPhone('');
+      setNewBirthDate('');
       setSearch('');
     },
   });
@@ -85,7 +87,11 @@ export function CustomerPicker({
   function onCreate(e: FormEvent) {
     e.preventDefault();
     if (newName.trim().length < 2 || create.isPending) return;
-    create.mutate({ name: newName.trim(), ...(newPhone.trim() ? { phone: newPhone.trim() } : {}) });
+    create.mutate({
+      name: newName.trim(),
+      ...(newPhone.trim() ? { phone: newPhone.trim() } : {}),
+      ...(newBirthDate ? { birthDate: newBirthDate } : {}),
+    });
   }
 
   return (
@@ -167,6 +173,14 @@ export function CustomerPicker({
                 id="new-customer-phone"
                 value={newPhone}
                 onChange={(e) => setNewPhone(e.target.value)}
+              />
+            </Field>
+            <Field label="Data de nascimento (opcional)" htmlFor="new-customer-birth-date">
+              <Input
+                id="new-customer-birth-date"
+                type="date"
+                value={newBirthDate}
+                onChange={(e) => setNewBirthDate(e.target.value)}
               />
             </Field>
             <ErrorNotice error={create.error} />

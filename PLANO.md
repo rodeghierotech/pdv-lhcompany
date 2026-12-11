@@ -236,3 +236,11 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Ve
 
 - [x] Exclusão de variantes sem histórico ou vínculos e arquivamento das variantes usadas.
 - [x] Exclusão de produtos sem uso, em uma transação com suas variantes, e arquivamento de produtos com histórico.
+
+## Cadastro de clientes
+
+- [x] Data de nascimento opcional no cadastro de clientes, inclusive no cadastro rápido do caixa. Nome é suficiente para cadastrar sem CPF/CNPJ.
+
+## Despesas do caixa
+
+- [x] Forma de pagamento nas despesas avulsas e cadastro de despesas mensais com confirmação manual por competência.

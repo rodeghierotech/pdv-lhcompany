@@ -133,6 +133,16 @@ O relatório do Painel lê pedidos sincronizados em `online_orders` e `online_or
 
 ## 8. Decisões (ADR resumido)
 
+### Despesas mensais e meios de pagamento (migration 015)
+
+As despesas mensais têm valor em centavos, dia de vencimento e mês inicial. A API calcula o vencimento do período a partir do mês de cadastro no fuso da loja, ajustando para o último dia quando necessário. Uma competência pendente não gera lançamento. A confirmação manual cria um movimento auditável no caixa aberto do operador. O banco protege contra duplicidade por competência e só permite substituir um pagamento depois de seu estorno, mantendo todos os fatos.
+
+As despesas avulsas e mensais usam dinheiro, Pix, débito ou crédito. As despesas anteriores continuam classificadas como dinheiro. Os relatórios de despesas incluem todas as modalidades. O dinheiro esperado na gaveta inclui apenas despesas e estornos em dinheiro.
+
+### Data de nascimento do cliente
+
+A migration 014 adiciona `customers.birth_date` como `date` opcional, sem preencher cadastros existentes. A API recebe datas civis em formato ISO e rejeita datas futuras no fuso da loja. O CPF/CNPJ pode ser omitido, enviado vazio ou removido. Quando informado, é normalizado para dígitos e sujeito à unicidade já existente. A data de nascimento fica fora do catálogo offline e seu valor não é replicado na auditoria.
+
 ### Código de barras interno (migration 010)
 
 O catálogo gera um código sequencial com prefixo `LH` ao cadastrar uma variante sem código informado. O índice único continua protegendo o campo usado na busca online e no catálogo offline do PDV. A migration preserva os códigos existentes e marca os novos códigos internos como imutáveis no PostgreSQL. A rota `POST /variants/:id/barcode` exige `product:write`, retorna o código existente em reenvios e registra auditoria apenas quando gera um código.

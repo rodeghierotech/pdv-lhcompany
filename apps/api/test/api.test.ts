@@ -120,6 +120,37 @@ describe('autenticação', () => {
   });
 });
 
+describe('cadastro de clientes', () => {
+  it('cadastra sem CPF, mantém a data ao editar outro campo e permite limpar a data', async () => {
+    const created = await inject('POST', '/customers', vendedor, {
+      name: 'Cliente com aniversário',
+      birthDate: '2000-02-29',
+      document: null,
+    });
+    expect(created.statusCode).toBe(201);
+    expect(created.json().customer).toMatchObject({ birthDate: '2000-02-29', document: null });
+    const url = `/customers/${created.json().customer.id}`;
+    const edited = await inject('PATCH', url, vendedor, { document: '  ', phone: '5551990000000' });
+    expect(edited.statusCode).toBe(200);
+    expect(edited.json().customer).toMatchObject({ birthDate: '2000-02-29', document: null });
+    expect(
+      (await inject('PATCH', url, vendedor, { birthDate: null })).json().customer.birthDate,
+    ).toBeNull();
+    expect((await inject('GET', url, vendedor)).json().customer.birthDate).toBeNull();
+  });
+
+  it('aceita cadastro apenas com nome e rejeita datas e documentos inválidos', async () => {
+    const minimal = await inject('POST', '/customers', vendedor, { name: 'Cliente só com nome' });
+    expect(minimal.statusCode).toBe(201);
+    expect(minimal.json().customer).toMatchObject({ birthDate: null, document: null });
+    const url = `/customers/${minimal.json().customer.id}`;
+    for (const birthDate of ['2023-02-29', '2999-01-01', '0000-01-01']) {
+      expect((await inject('PATCH', url, vendedor, { birthDate })).statusCode).toBe(400);
+    }
+    expect((await inject('PATCH', url, vendedor, { document: 'abc' })).statusCode).toBe(400);
+  });
+});
+
 describe('produtos e variantes', () => {
   it('exclui um produto sem uso com todas as variantes e audita uma vez', async () => {
     const body = productBody({

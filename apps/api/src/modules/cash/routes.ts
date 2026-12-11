@@ -7,16 +7,21 @@ import {
   cashOpenSchema,
   cashSessionListQuerySchema,
   paginationQuerySchema,
+  recurringExpenseCreateSchema,
+  recurringExpenseListSchema,
+  recurringExpensePaymentSchema,
 } from '@pdv/shared';
 import { parse } from '../../shared/validate.js';
 import {
   closeSession,
   createMovement,
+  createRecurringExpense,
   getCurrentSession,
   getLedger,
   getReport,
   getSession,
   listSessions,
+  listRecurringExpenses,
   openSession,
   reverseMovement,
 } from './service.js';
@@ -26,6 +31,7 @@ const idParams = z.object({ id: z.string().uuid() });
 
 export const cashRoutes: FastifyPluginAsync<{ pool: pg.Pool }> = async (app, { pool }) => {
   const read = { preHandler: app.requirePermission('cash:read') };
+  const movement = { preHandler: app.requirePermission('cash:movement') };
 
   app.get('/cash/current', read, async (request) => {
     const session = await getCurrentSession(pool, request.actor.id);
@@ -71,17 +77,35 @@ export const cashRoutes: FastifyPluginAsync<{ pool: pg.Pool }> = async (app, { p
     },
   );
 
-  app.post(
-    '/cash/movements',
-    { preHandler: app.requirePermission('cash:movement') },
-    async (request, reply) => {
-      const input = parse(cashMovementSchema, request.body);
-      const result = await createMovement(pool, input, request.actor);
-      return reply
-        .code(result.created ? 201 : 200)
-        .send({ id: result.id, replayed: !result.created });
-    },
-  );
+  app.post('/cash/movements', movement, async (request, reply) => {
+    const input = parse(cashMovementSchema, request.body);
+    const result = await createMovement(pool, input, request.actor);
+    return reply
+      .code(result.created ? 201 : 200)
+      .send({ id: result.id, replayed: !result.created });
+  });
+
+  app.get('/cash/recurring-expenses', movement, async (request) => {
+    const { month } = parse(recurringExpenseListSchema, request.query);
+    return listRecurringExpenses(pool, month);
+  });
+
+  app.post('/cash/recurring-expenses', movement, async (request, reply) => {
+    const input = parse(recurringExpenseCreateSchema, request.body);
+    const result = await createRecurringExpense(pool, input, request.actor);
+    return reply
+      .code(result.created ? 201 : 200)
+      .send({ id: result.id, replayed: !result.created });
+  });
+
+  app.post('/cash/recurring-expenses/:id/pay', movement, async (request, reply) => {
+    const { id } = parse(idParams, request.params);
+    const input = parse(recurringExpensePaymentSchema, request.body);
+    const result = await createMovement(pool, { ...input, recurringExpenseId: id }, request.actor);
+    return reply
+      .code(result.created ? 201 : 200)
+      .send({ id: result.id, replayed: !result.created });
+  });
 
   app.post(
     '/cash/movements/:id/reverse',

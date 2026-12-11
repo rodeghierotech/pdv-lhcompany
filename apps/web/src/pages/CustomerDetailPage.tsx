@@ -161,6 +161,11 @@ export function CustomerDetailPage() {
                 <p className="text-muted-foreground">Contato</p>
                 <p>{c.phone ?? '—'}</p>
                 <p className="text-xs text-muted-foreground">{c.document ?? ''}</p>
+                {c.birthDate && (
+                  <p className="text-xs text-muted-foreground">
+                    Aniversário em {formatDateOnly(c.birthDate)}
+                  </p>
+                )}
               </div>
               <div>
                 <p className="text-muted-foreground">Saldo devedor</p>

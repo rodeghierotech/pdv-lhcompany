@@ -15,6 +15,9 @@ import type {
   Paginated,
   PaginationQuery,
   PaymentMethod,
+  RecurringExpenseCreateInput,
+  RecurringExpensesDTO,
+  RecurringExpensePaymentInput,
   Role,
 } from '@pdv/shared';
 import { PAYMENT_METHODS } from '@pdv/shared';
@@ -22,6 +25,12 @@ import { lockKey, many, maybeOne, one, withTransaction } from '../../db/pool.js'
 import type { Db } from '../../db/pool.js';
 import { AppError, errors, PG, pgErrorCode } from '../../shared/errors.js';
 import { recordAudit } from '../audit/service.js';
+import {
+  currentExpenseMonth,
+  lastExpensePayment,
+  listExpenseMonth,
+  lockExpenseSchedule,
+} from './expense-repo.js';
 
 export interface CashActor {
   id: string;
@@ -211,6 +220,7 @@ export async function getReport(db: Db, sessionId: string): Promise<CashReportDT
     suprimento: number;
     sangria: number;
     despesa: number;
+    cash_expenses: number;
     reversals: number;
     net: number;
   }>(
@@ -218,9 +228,11 @@ export async function getReport(db: Db, sessionId: string): Promise<CashReportDT
     `select coalesce(sum(amount_cents) filter (where kind = 'suprimento'), 0)::bigint as suprimento,
             coalesce(sum(amount_cents) filter (where kind = 'sangria'), 0)::bigint as sangria,
             coalesce(sum(amount_cents) filter (where kind = 'despesa'), 0)::bigint as despesa,
+            coalesce(sum(amount_cents) filter (where kind = 'despesa' and payment_method = 'dinheiro'), 0)::bigint as cash_expenses,
             coalesce(sum(case direction when 'entrada' then amount_cents else -amount_cents end)
-                     filter (where kind = 'estorno'), 0)::bigint as reversals,
-            coalesce(sum(case direction when 'entrada' then amount_cents else -amount_cents end), 0)::bigint
+                     filter (where kind = 'estorno' and payment_method = 'dinheiro'), 0)::bigint as reversals,
+            coalesce(sum(case direction when 'entrada' then amount_cents else -amount_cents end)
+                     filter (where payment_method = 'dinheiro'), 0)::bigint
               as net
      from cash_movements where session_id = $1`,
     [sessionId],
@@ -258,6 +270,7 @@ export async function getReport(db: Db, sessionId: string): Promise<CashReportDT
     suprimentoCents: Number(mov.suprimento),
     sangriaCents: Number(mov.sangria),
     despesaCents: Number(mov.despesa),
+    cashExpensesCents: Number(mov.cash_expenses),
     movementReversalsCents: Number(mov.reversals),
     movementsNetCents: Number(mov.net),
     expectedCashCents: session.expected,
@@ -299,10 +312,14 @@ export async function getLedger(
     where pm.cash_session_id = $1
     union all
     select m.id::text, case when m.kind = 'estorno' then 'estorno_movimento' else m.kind end,
-           m.created_at, m.amount_cents, null, m.direction, u.name, m.description,
+           m.created_at, m.amount_cents,
+           case when m.kind = 'despesa' or original.kind = 'despesa' then m.payment_method end,
+           case when m.payment_method = 'dinheiro' then m.direction else 'nenhum' end,
+           u.name, m.description,
            null, null, null, null,
            exists (select 1 from cash_movements r where r.reverses_movement_id = m.id)
     from cash_movements m join users u on u.id = m.created_by
+    left join cash_movements original on original.id = m.reverses_movement_id
     where m.session_id = $1`;
   const total = Number(
     (await one<{ count: string }>(db, `select count(*) from (${entries}) e`, [sessionId])).count,
@@ -537,18 +554,112 @@ export interface MovementResult {
   created: boolean;
 }
 
-export async function createMovement(
+export async function listRecurringExpenses(
+  db: Db,
+  selectedMonth?: string,
+): Promise<RecurringExpensesDTO> {
+  const currentMonth = await currentExpenseMonth(db);
+  const month = selectedMonth ?? currentMonth;
+  return { currentMonth, month, items: await listExpenseMonth(db, month) };
+}
+
+export async function createRecurringExpense(
   pool: pg.Pool,
-  input: CashMovementInput,
+  input: RecurringExpenseCreateInput,
   actor: CashActor,
 ): Promise<MovementResult> {
-  const hash = hashOf({
-    kind: input.kind,
-    amountCents: input.amountCents,
-    description: input.description,
-    category: input.category ?? null,
-    by: actor.id,
-  });
+  const hash = hashOf({ ...input, by: actor.id });
+  try {
+    return await withTransaction(pool, async (tx) => {
+      await lockKey(tx, `recurring-expense:${input.idempotencyKey}`);
+      const existing = await maybeOne<{ id: string; request_hash: string }>(
+        tx,
+        'select id, request_hash from recurring_expenses where idempotency_key = $1',
+        [input.idempotencyKey],
+      );
+      if (existing) {
+        if (existing.request_hash !== hash)
+          throw errors.conflict(
+            'IDEMPOTENCY_KEY_REUSED',
+            'Esta chave de idempotência já foi usada com dados diferentes',
+          );
+        return { id: existing.id, created: false };
+      }
+      const month = await currentExpenseMonth(tx);
+      const { id } = await one<{ id: string }>(
+        tx,
+        `insert into recurring_expenses
+           (description, amount_cents, due_day, start_month, idempotency_key, request_hash, created_by)
+         values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+        [
+          input.description,
+          input.amountCents,
+          input.dueDay,
+          `${month}-01`,
+          input.idempotencyKey,
+          hash,
+          actor.id,
+        ],
+      );
+      await recordAudit(tx, {
+        actorId: actor.id,
+        action: 'cash.expense.schedule',
+        entity: 'recurring_expense',
+        entityId: id,
+        payload: {
+          description: input.description,
+          amountCents: input.amountCents,
+          dueDay: input.dueDay,
+          month,
+        },
+      });
+      return { id, created: true };
+    });
+  } catch (err) {
+    return translateCashError(err);
+  }
+}
+
+type RecurringMovement = RecurringExpensePaymentInput & { recurringExpenseId: string };
+
+async function prepareRecurringMovement(tx: pg.PoolClient, input: RecurringMovement) {
+  const schedule = await lockExpenseSchedule(tx, input.recurringExpenseId);
+  if (!schedule) throw errors.notFound('Despesa mensal');
+  const currentMonth = await currentExpenseMonth(tx);
+  if (input.month < schedule.start_month || input.month > currentMonth) {
+    throw errors.validation('A competência deve estar entre o mês de cadastro e o mês atual');
+  }
+  const last = await lastExpensePayment(tx, input.recurringExpenseId, input.month);
+  if (last && !last.reversed)
+    throw errors.conflict('EXPENSE_ALREADY_PAID', 'O pagamento deste mês já foi registrado');
+  const movement: CashMovementInput = {
+    idempotencyKey: input.idempotencyKey,
+    kind: 'despesa',
+    description: schedule.description,
+    amountCents: schedule.amount_cents,
+    paymentMethod: input.paymentMethod,
+  };
+  return { movement, replacesId: last?.id ?? null };
+}
+
+export async function createMovement(
+  pool: pg.Pool,
+  input: CashMovementInput | RecurringMovement,
+  actor: CashActor,
+): Promise<MovementResult> {
+  const method = input.paymentMethod ?? 'dinheiro';
+  const hash = hashOf(
+    'recurringExpenseId' in input
+      ? { ...input, by: actor.id }
+      : {
+          kind: input.kind,
+          amountCents: input.amountCents,
+          description: input.description,
+          category: input.category ?? null,
+          ...(method !== 'dinheiro' ? { paymentMethod: method } : {}),
+          by: actor.id,
+        },
+  );
   try {
     return await withTransaction(pool, async (tx) => {
       await lockKey(tx, `cash-movement:${input.idempotencyKey}`);
@@ -567,36 +678,51 @@ export async function createMovement(
         return { id: existing.id, created: false };
       }
       const sessionId = await lockOwnSession(tx, actor.id);
-      const direction = input.kind === 'suprimento' ? 'entrada' : 'saida';
-      if (direction === 'saida') await assertCashAvailable(tx, sessionId, input.amountCents);
+      const { movement, replacesId } =
+        'recurringExpenseId' in input
+          ? await prepareRecurringMovement(tx, input)
+          : { movement: input, replacesId: null };
+      const direction = movement.kind === 'suprimento' ? 'entrada' : 'saida';
+      if (direction === 'saida' && method === 'dinheiro') {
+        await assertCashAvailable(tx, sessionId, movement.amountCents);
+      }
       const row = await one<{ id: string }>(
         tx,
         `insert into cash_movements
            (session_id, kind, direction, amount_cents, description, category, idempotency_key,
-            request_hash, created_by)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+            request_hash, created_by, payment_method, recurring_expense_id, expense_month,
+            replaces_expense_movement_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
         [
           sessionId,
-          input.kind,
+          movement.kind,
           direction,
-          input.amountCents,
-          input.description,
-          input.category ?? null,
+          movement.amountCents,
+          movement.description,
+          movement.category ?? null,
           input.idempotencyKey,
           hash,
           actor.id,
+          method,
+          'recurringExpenseId' in input ? input.recurringExpenseId : null,
+          'recurringExpenseId' in input ? `${input.month}-01` : null,
+          replacesId,
         ],
       );
       await recordAudit(tx, {
         actorId: actor.id,
-        action: `cash.${input.kind}`,
+        action: `cash.${movement.kind}`,
         entity: 'cash_movement',
         entityId: row.id,
         payload: {
           sessionId,
-          amountCents: input.amountCents,
-          description: input.description,
-          category: input.category ?? null,
+          amountCents: movement.amountCents,
+          description: movement.description,
+          category: movement.category ?? null,
+          paymentMethod: method,
+          ...('recurringExpenseId' in input
+            ? { recurringExpenseId: input.recurringExpenseId, month: input.month }
+            : {}),
         },
       });
       return { id: row.id, created: true };
@@ -638,9 +764,10 @@ export async function reverseMovement(
         direction: 'entrada' | 'saida';
         amount_cents: number;
         description: string;
+        payment_method: PaymentMethod;
       }>(
         tx,
-        'select kind, direction, amount_cents, description from cash_movements where id = $1 for update',
+        'select kind, direction, amount_cents, description, payment_method from cash_movements where id = $1 for update',
         [movementId],
       );
       if (!original) throw errors.notFound('Movimento');
@@ -655,13 +782,15 @@ export async function reverseMovement(
         throw errors.conflict('ALREADY_REVERSED', 'Este movimento já foi estornado');
       }
       const direction = original.direction === 'entrada' ? 'saida' : 'entrada';
-      if (direction === 'saida') await assertCashAvailable(tx, sessionId, original.amount_cents);
+      if (direction === 'saida' && original.payment_method === 'dinheiro') {
+        await assertCashAvailable(tx, sessionId, original.amount_cents);
+      }
       const row = await one<{ id: string }>(
         tx,
         `insert into cash_movements
            (session_id, kind, direction, amount_cents, description, reverses_movement_id,
-            idempotency_key, request_hash, created_by)
-         values ($1, 'estorno', $2, $3, $4, $5, $6, $7, $8) returning id`,
+            idempotency_key, request_hash, created_by, payment_method)
+         values ($1, 'estorno', $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
         [
           sessionId,
           direction,
@@ -671,6 +800,7 @@ export async function reverseMovement(
           input.idempotencyKey,
           hash,
           actor.id,
+          original.payment_method,
         ],
       );
       await recordAudit(tx, {

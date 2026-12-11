@@ -17,6 +17,7 @@ interface CustomerRow {
   name: string;
   document: string | null;
   phone: string | null;
+  birth_date: string | null;
   credit_limit_cents: number | null;
   active: boolean;
   debt_cents: number;
@@ -25,6 +26,7 @@ interface CustomerRow {
 
 const CUSTOMER_SELECT = `
   select c.id, c.name, c.document, c.phone, c.credit_limit_cents, c.active,
+         to_char(c.birth_date, 'YYYY-MM-DD') as birth_date,
          coalesce((
            select sum(ss.balance_cents) from sale_summary ss
            join sales s on s.id = ss.sale_id where s.customer_id = c.id
@@ -42,11 +44,22 @@ const toDTO = (c: CustomerRow): CustomerDTO => ({
   name: c.name,
   document: c.document,
   phone: c.phone,
+  birthDate: c.birth_date,
   creditLimitCents: c.credit_limit_cents,
   active: c.active,
   debtCents: c.debt_cents,
   overdueCents: c.overdue_cents,
 });
+
+async function validateBirthDate(db: Db, birthDate: string | null | undefined): Promise<void> {
+  if (!birthDate) return;
+  const { valid } = await one<{ valid: boolean }>(
+    db,
+    "select $1::date <= (now() at time zone 'America/Sao_Paulo')::date as valid",
+    [birthDate],
+  );
+  if (!valid) throw errors.validation('A data de nascimento deve ser hoje ou anterior');
+}
 
 /** Saldo devedor atual do cliente: soma dos saldos em aberto das vendas não canceladas. */
 export async function customerDebt(db: Db, customerId: string): Promise<number> {
@@ -104,11 +117,18 @@ export async function createCustomer(
 ): Promise<CustomerDTO> {
   try {
     return await withTransaction(pool, async (tx) => {
+      await validateBirthDate(tx, input.birthDate);
       const created = await one<{ id: string }>(
         tx,
-        `insert into customers (name, document, phone, credit_limit_cents)
-         values ($1, $2, $3, $4) returning id`,
-        [input.name, input.document ?? null, input.phone ?? null, input.creditLimitCents ?? null],
+        `insert into customers (name, document, phone, credit_limit_cents, birth_date)
+         values ($1, $2, $3, $4, $5) returning id`,
+        [
+          input.name,
+          input.document ?? null,
+          input.phone ?? null,
+          input.creditLimitCents ?? null,
+          input.birthDate ?? null,
+        ],
       );
       await recordAudit(tx, {
         actorId,
@@ -134,6 +154,7 @@ export async function updateCustomer(
     name: 'name',
     document: 'document',
     phone: 'phone',
+    birthDate: 'birth_date',
     creditLimitCents: 'credit_limit_cents',
     active: 'active',
   };
@@ -141,20 +162,14 @@ export async function updateCustomer(
   const params: unknown[] = [];
   for (const [key, column] of Object.entries(columns)) {
     if (!(key in input)) continue;
-    let value = (input as Record<string, unknown>)[key];
-    if (key === 'document' && typeof value === 'string') {
-      const digits = value.replace(/\D/g, '');
-      if (digits !== '' && !/^(\d{11}|\d{14})$/.test(digits)) {
-        throw errors.validation('Documento deve ter 11 (CPF) ou 14 (CNPJ) dígitos');
-      }
-      value = digits === '' ? null : digits;
-    }
-    params.push(value);
+    params.push((input as Record<string, unknown>)[key]);
     sets.push(`${column} = $${params.length}`);
   }
   params.push(id);
   try {
     return await withTransaction(pool, async (tx) => {
+      const { birthDate, ...auditPayload } = input;
+      await validateBirthDate(tx, birthDate);
       const res = await tx.query(
         `update customers set ${sets.join(', ')} where id = $${params.length}`,
         params,
@@ -165,7 +180,10 @@ export async function updateCustomer(
         action: 'customer.update',
         entity: 'customer',
         entityId: id,
-        payload: input as Record<string, unknown>,
+        payload: {
+          ...auditPayload,
+          ...(birthDate !== undefined ? { birthDateUpdated: true } : {}),
+        },
       });
       return getCustomer(tx, id);
     });
