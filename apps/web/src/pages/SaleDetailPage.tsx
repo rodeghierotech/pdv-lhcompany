@@ -456,6 +456,11 @@ export function SaleDetailPage() {
                         <span className="block text-xs text-muted-foreground">
                           {[i.sku, i.size, i.color].filter(Boolean).join(' · ')}
                         </span>
+                        {i.lots?.length ? (
+                          <span className="block text-xs text-muted-foreground">
+                            {i.lots.map((lot) => `${lot.code} (${lot.quantity})`).join(' · ')}
+                          </span>
+                        ) : null}
                       </Td>
                       <Td className="text-right tabular-nums">{i.quantity}</Td>
                       <Td className="text-right tabular-nums">{formatBRL(i.unitPriceCents)}</Td>

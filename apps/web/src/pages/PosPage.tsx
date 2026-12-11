@@ -43,7 +43,7 @@ import {
   loadGrant,
   searchLocalVariants,
 } from '@/lib/offline/store';
-import { cartReducer, cartTotals, discountBasisPoints } from '@/lib/cart';
+import { cartLineKey, cartReducer, cartTotals, discountBasisPoints } from '@/lib/cart';
 import type { CartLine } from '@/lib/cart';
 import { describeApiError } from '@/lib/errors';
 import { centsToInput } from '@/lib/variantForm';
@@ -217,6 +217,7 @@ export function PosPage() {
 
   const [search, setSearch] = useState('');
   const [lines, dispatch] = useReducer(cartReducer, [] as CartLine[]);
+  const [choosingLot, setChoosingLot] = useState<SellableVariantDTO | null>(null);
   const [customer, setCustomer] = useState<CustomerDTO | null>(null);
   const [rows, setRows] = useState<PayRow[]>([]);
   const [lastSale, setLastSale] = useState<{ sale: SaleDTO; changeCents: number } | null>(null);
@@ -348,9 +349,22 @@ export function PosPage() {
       toast.error(`${v.productName} (${v.sku}) está sem estoque`);
       return;
     }
+    if (!v.batchId && v.lots && v.lots.length > 1) {
+      setChoosingLot(v);
+      return;
+    }
+    const onlyLot = !v.batchId ? v.lots?.[0] : undefined;
+    const selected = onlyLot
+      ? {
+          ...v,
+          batchId: onlyLot.id,
+          lotCode: onlyLot.code,
+          stock: onlyLot.balance,
+        }
+      : v;
     setLastSale(null);
     setLastOffline(null);
-    dispatch({ type: 'add', variant: v });
+    dispatch({ type: 'add', variant: selected });
   }, []);
 
   async function onSearchEnter() {
@@ -386,6 +400,7 @@ export function PosPage() {
         ...(customer ? { customerId: customer.id } : {}),
         items: lines.map((l) => ({
           variantId: l.variantId,
+          ...(l.batchId ? { batchId: l.batchId } : {}),
           quantity: l.quantity,
           unitPriceCents: l.unitPriceCents,
           discountCents: l.discountCents,
@@ -698,13 +713,14 @@ export function PosPage() {
                 <ul className="divide-y">
                   {lines.map((l) => (
                     <li
-                      key={l.variantId}
+                      key={cartLineKey(l)}
                       className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
                     >
                       <div className="min-w-0 flex-1 basis-48">
                         <p className="truncate text-sm font-medium">{l.productName}</p>
                         <p className="text-xs text-muted-foreground">
                           {l.sku}
+                          {l.lotCode && ` · Lote ${l.lotCode}`}
                           {variantLabel(l) && ` · ${variantLabel(l)}`} ·{' '}
                           {formatBRL(l.unitPriceCents)}
                         </p>
@@ -719,7 +735,7 @@ export function PosPage() {
                           onClick={() =>
                             dispatch({
                               type: 'setQuantity',
-                              variantId: l.variantId,
+                              variantId: cartLineKey(l),
                               quantity: l.quantity - 1,
                             })
                           }
@@ -734,7 +750,7 @@ export function PosPage() {
                           onChange={(e) =>
                             dispatch({
                               type: 'setQuantity',
-                              variantId: l.variantId,
+                              variantId: cartLineKey(l),
                               quantity: Number(e.target.value),
                             })
                           }
@@ -748,7 +764,7 @@ export function PosPage() {
                           onClick={() =>
                             dispatch({
                               type: 'setQuantity',
-                              variantId: l.variantId,
+                              variantId: cartLineKey(l),
                               quantity: l.quantity + 1,
                             })
                           }
@@ -763,7 +779,7 @@ export function PosPage() {
                           onCommit={(cents) =>
                             dispatch({
                               type: 'setDiscount',
-                              variantId: l.variantId,
+                              variantId: cartLineKey(l),
                               discountCents: cents,
                             })
                           }
@@ -777,7 +793,7 @@ export function PosPage() {
                         size="icon"
                         className="size-9"
                         aria-label={`Remover ${l.sku}`}
-                        onClick={() => dispatch({ type: 'remove', variantId: l.variantId })}
+                        onClick={() => dispatch({ type: 'remove', variantId: cartLineKey(l) })}
                       >
                         <Trash2 />
                       </Button>
@@ -1104,7 +1120,7 @@ export function PosPage() {
               <ul className="max-h-56 divide-y overflow-y-auto overscroll-contain">
                 {lines.map((line) => (
                   <li
-                    key={line.variantId}
+                    key={cartLineKey(line)}
                     className="flex items-start gap-2 py-2 text-sm first:pt-0 last:pb-0"
                   >
                     <span className="shrink-0 tabular-nums text-muted-foreground">
@@ -1160,6 +1176,35 @@ export function PosPage() {
           </CardContent>
         </Card>
       </aside>
+      <Dialog open={choosingLot !== null} onOpenChange={(open) => !open && setChoosingLot(null)}>
+        {choosingLot && (
+          <DialogContent title="Selecionar lote" description={choosingLot.productName}>
+            <div className="space-y-2">
+              {choosingLot.lots
+                ?.filter((lot) => lot.balance > 0)
+                .map((lot) => (
+                  <Button
+                    key={lot.id}
+                    variant="outline"
+                    className="w-full justify-between"
+                    onClick={() => {
+                      addVariant({
+                        ...choosingLot,
+                        batchId: lot.id,
+                        lotCode: lot.code,
+                        stock: lot.balance,
+                      });
+                      setChoosingLot(null);
+                    }}
+                  >
+                    {lot.code}
+                    <span>{lot.balance} em estoque</span>
+                  </Button>
+                ))}
+            </div>
+          </DialogContent>
+        )}
+      </Dialog>
     </div>
   );
 }

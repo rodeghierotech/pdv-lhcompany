@@ -90,6 +90,50 @@ const saleBody = (items: unknown[], payments: unknown[], extra: Record<string, u
 });
 const postSale = (token: string, body: unknown) => inject('POST', '/sales', token, body);
 
+it('vende a mesma variante em dois lotes e devolve ao lote original', async () => {
+  const v = await newVariant({ stock: 0 });
+  const receipt = await inject('POST', '/stock/deliveries', gerente, {
+    idempotencyKey: `delivery-sale-${uid()}`,
+    freightCents: 3,
+    items: [
+      { variantId: v.id, quantity: 2, unitCostCents: 2000 },
+      { variantId: v.id, quantity: 1, unitCostCents: 3000 },
+    ],
+  });
+  expect(receipt.statusCode, receipt.body).toBe(201);
+  const getLots = async () =>
+    (await inject('GET', `/stock/lots?variantId=${v.id}`, gerente)).json().items as {
+      id: string;
+      code: string;
+      balance: number;
+      unitCostCents: number;
+    }[];
+  const original = await getLots();
+  const [newest, oldest] = original;
+  expect(newest?.unitCostCents).toBe(3000);
+  expect(oldest?.unitCostCents).toBe(2000);
+  const lookup = await inject('GET', `/pos/variants?q=${newest?.code}`, vendedor);
+  expect(lookup.json().items[0]).toMatchObject({ variantId: v.id, batchId: newest?.id, stock: 1 });
+  const body = saleBody(
+    original.map((lot) => ({ ...item(v), batchId: lot.id })),
+    [pay('pix', 20000)],
+  );
+  const response = await postSale(gerente, body);
+  expect(response.statusCode, response.body).toBe(201);
+  const sale = response.json().sale;
+  expect(sale.items[0].lots).toEqual([{ code: newest?.code, quantity: 1, costCents: 3001 }]);
+  expect(sale.items[1].lots).toEqual([{ code: oldest?.code, quantity: 1, costCents: 2001 }]);
+  expect((await getLots()).map((lot) => lot.balance)).toEqual([0, 1]);
+  const refund = await inject('POST', `/sales/${sale.id}/returns`, gerente, {
+    idempotencyKey: `return-lot-${uid()}`,
+    reason: 'Peça devolvida',
+    items: [{ saleItemId: sale.items[0].id, quantity: 1 }],
+    refunds: [pay('pix', 10000)],
+  });
+  expect(refund.statusCode, refund.body).toBe(201);
+  expect((await getLots()).map((lot) => lot.balance)).toEqual([1, 1]);
+});
+
 describe('taxa de cartão nas vendas', () => {
   it('cobra apenas a taxa configurada sobre a parcela de cartão e preserva o acréscimo no estorno', async () => {
     const v = await newVariant();

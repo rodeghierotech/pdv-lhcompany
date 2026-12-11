@@ -40,6 +40,7 @@ const products = { to: '/produtos', label: 'Produtos', icon: Package };
 const mobileNav = [sales, register, sell, products];
 const inventoryAndCustomers = [
   products,
+  { to: '/lotes', label: 'Lotes', icon: Package },
   { to: '/clientes', label: 'Clientes', icon: Users },
   { to: '/fiado', label: 'Fiado', icon: HandCoins },
   { to: '/estoque-baixo', label: 'Estoque baixo', icon: AlertTriangle },

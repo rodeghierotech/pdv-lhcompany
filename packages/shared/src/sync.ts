@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { saleCreateSchema } from './schemas.js';
-import type { CardFeeRates } from './schemas.js';
+import type { CardFeeRates, StockLotChoice } from './schemas.js';
 
 /** Estados de sincronização exibidos ao operador. */
 export const SYNC_STATES = [
@@ -88,6 +88,7 @@ export interface CatalogVariantDTO {
   color: string | null;
   priceCents: number;
   stock: number;
+  lots?: StockLotChoice[];
 }
 export interface CatalogCustomerDTO {
   id: string;

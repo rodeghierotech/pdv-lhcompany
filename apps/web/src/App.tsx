@@ -25,6 +25,7 @@ const DebtsPage = lazy(() => import('@/pages/DebtsPage').then((m) => ({ default:
 const LowStockPage = lazy(() =>
   import('@/pages/LowStockPage').then((m) => ({ default: m.LowStockPage })),
 );
+const LotsPage = lazy(() => import('@/pages/LotsPage').then((m) => ({ default: m.LotsPage })));
 const ProductDetailPage = lazy(() =>
   import('@/pages/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage })),
 );
@@ -102,6 +103,9 @@ export function App() {
             </Route>
             <Route path="/produtos/:id" element={<ProductDetailPage />} />
             <Route path="/estoque-baixo" element={<LowStockPage />} />
+            <Route element={<RequirePermission permission="stock:read" />}>
+              <Route path="/lotes" element={<LotsPage />} />
+            </Route>
             <Route path="*" element={<Navigate to="/vender" replace />} />
           </Route>
         </Route>

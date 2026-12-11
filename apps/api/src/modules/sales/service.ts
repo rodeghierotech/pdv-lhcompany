@@ -30,11 +30,12 @@ import type {
 } from '@pdv/shared';
 import { lockKey, many, maybeOne, one, withTransaction } from '../../db/pool.js';
 import type { Db } from '../../db/pool.js';
-import { AppError, errors, PG, pgErrorCode } from '../../shared/errors.js';
+import { AppError, errors, PG, pgConstraint, pgErrorCode } from '../../shared/errors.js';
 import { escapeLike } from '../../shared/validate.js';
 import { recordAudit } from '../audit/service.js';
 import { customerDebt } from '../customers/service.js';
 import { requireOpenSession } from '../cash/service.js';
+import { getLotBalance } from '../inventory/service.js';
 import { getCardFeeRates, getDiscountLimit } from '../settings/service.js';
 
 export interface SaleActor {
@@ -116,12 +117,17 @@ export async function getSale(db: Db, id: string): Promise<SaleDTO> {
     line_total_cents: number;
     card_fee_cents: number;
     returned_quantity: number;
+    lots: NonNullable<SaleDTO['items'][number]['lots']>;
   }>(
     db,
     `select i.id, i.variant_id, i.sku, i.product_name, i.size, i.color, i.quantity,
             i.unit_price_cents, i.discount_cents, i.line_total_cents, i.card_fee_cents,
             coalesce((select sum(ri.quantity) from sale_return_items ri where ri.sale_item_id = i.id), 0)::int
-              as returned_quantity
+              as returned_quantity,
+            coalesce((select json_agg(json_build_object('code', b.lot_code, 'quantity', -a.quantity_delta,
+                                                        'costCents', a.cost_cents) order by b.received_at, b.id)
+                      from stock_movements m join stock_lot_allocations a on a.movement_id = m.id
+                      join stock_batches b on b.id = a.batch_id where m.sale_item_id = i.id), '[]') as lots
      from sale_items i where i.sale_id = $1 order by i.position`,
     [id],
   );
@@ -197,6 +203,7 @@ export async function getSale(db: Db, id: string): Promise<SaleDTO> {
       lineTotalCents: i.line_total_cents,
       cardFeeCents: i.card_fee_cents,
       returnedQuantity: i.returned_quantity,
+      lots: i.lots,
     })),
     payments: payments.map((p) => ({
       id: p.id,
@@ -292,6 +299,11 @@ export function translateSaleError(err: unknown): never {
   if (err instanceof AppError) throw err;
   const code = pgErrorCode(err);
   const message = err instanceof Error ? err.message : '';
+  if (pgConstraint(err) === 'stock_lot_invalid')
+    throw errors.validation('Lote inválido para a variante');
+  if (pgConstraint(err) === 'stock_lot_short') {
+    throw errors.unprocessable('LOT_INSUFFICIENT_STOCK', 'Estoque insuficiente no lote');
+  }
   if (code === PG.checkViolation && /cash_integrity/.test(message)) {
     throw errors.conflict(
       'CASH_INTEGRITY',
@@ -373,7 +385,10 @@ export async function createSaleTx(
     customerId: input.customerId ?? null,
     note: input.note ?? null,
     dueDate: input.dueDate ?? null,
-    items: [...input.items].sort((a, b) => a.variantId.localeCompare(b.variantId)),
+    items: [...input.items].sort(
+      (a, b) =>
+        a.variantId.localeCompare(b.variantId) || (a.batchId ?? '').localeCompare(b.batchId ?? ''),
+    ),
     payments: [...input.payments].sort(
       (a, b) => a.method.localeCompare(b.method) || a.amountCents - b.amountCents,
     ),
@@ -424,28 +439,52 @@ export async function createSaleTx(
 
       const inactive: { variantId: string; sku: string }[] = [];
       const priceChanged: { variantId: string; sku: string; currentPriceCents: number }[] = [];
-      const short: { variantId: string; sku: string; requested: number; available: number }[] = [];
+      const short: {
+        variantId: string;
+        sku: string;
+        requested: number;
+        available: number;
+        batchId?: string;
+      }[] = [];
+      const requestedByVariant = new Map<string, number>();
+      const lotCosts = new Map<string, number>();
       for (const item of input.items) {
         const v = byId.get(item.variantId)!;
+        const requested = (requestedByVariant.get(v.id) ?? 0) + item.quantity;
+        requestedByVariant.set(v.id, requested);
+        if (item.batchId) {
+          const lot = await getLotBalance(tx, item.variantId, item.batchId);
+          if (!lot) throw errors.validation('Lote inválido para a variante');
+          lotCosts.set(item.batchId, lot.unit_cost_cents);
+          if (lot.balance < item.quantity) {
+            short.push({
+              variantId: v.id,
+              sku: v.sku,
+              requested: item.quantity,
+              available: lot.balance,
+              batchId: item.batchId,
+            });
+          }
+        }
         if (offline) {
           // A venda física prevalece: registra e sinaliza, sem recusar.
           if (!v.active || !v.product_active) inactive.push({ variantId: v.id, sku: v.sku });
           if (v.price_cents !== item.unitPriceCents) {
             priceChanged.push({ variantId: v.id, sku: v.sku, currentPriceCents: v.price_cents });
           }
-          if (v.stock < item.quantity) {
+          if (v.stock < requested) {
             short.push({
               variantId: v.id,
               sku: v.sku,
-              requested: item.quantity,
+              requested,
               available: v.stock,
             });
           }
         } else if (!v.active || !v.product_active) inactive.push({ variantId: v.id, sku: v.sku });
         else if (v.price_cents !== item.unitPriceCents) {
           priceChanged.push({ variantId: v.id, sku: v.sku, currentPriceCents: v.price_cents });
-        } else if (v.stock < item.quantity) {
-          short.push({ variantId: v.id, sku: v.sku, requested: item.quantity, available: v.stock });
+        } else if (v.stock < requested) {
+          short.push({ variantId: v.id, sku: v.sku, requested, available: v.stock });
         }
       }
       if (offline) {
@@ -644,8 +683,8 @@ export async function createSaleTx(
           tx,
           `insert into sale_items
              (sale_id, variant_id, position, sku, product_name, size, color, quantity,
-              unit_price_cents, unit_cost_cents, discount_cents, line_total_cents, card_fee_cents)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
+              unit_price_cents, unit_cost_cents, discount_cents, line_total_cents, card_fee_cents, batch_id)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning id`,
           [
             sale.id,
             v.id,
@@ -656,16 +695,17 @@ export async function createSaleTx(
             v.color,
             item.quantity,
             item.unitPriceCents,
-            v.cost_cents,
+            (item.batchId ? lotCosts.get(item.batchId) : null) ?? v.cost_cents,
             item.discountCents,
             baseCents + itemFeeCents,
             itemFeeCents,
+            item.batchId ?? null,
           ],
         );
         await tx.query(
           `insert into stock_movements
-             (variant_id, type, quantity_delta, reason, idempotency_key, actor_id, sale_item_id, created_at)
-           values ($1, 'venda', $2, $3, $4, $5, $6, coalesce($7::timestamptz, now()))`,
+             (variant_id, type, quantity_delta, reason, idempotency_key, actor_id, sale_item_id, created_at, batch_id)
+           values ($1, 'venda', $2, $3, $4, $5, $6, coalesce($7::timestamptz, now()), $8)`,
           [
             v.id,
             -item.quantity,
@@ -674,6 +714,7 @@ export async function createSaleTx(
             actor.id,
             row.id,
             offline?.occurredAt ?? null,
+            item.batchId ?? null,
           ],
         );
       }

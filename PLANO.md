@@ -248,3 +248,8 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Ve
 ## Pagamentos com cartão
 
 - [x] Acréscimos configuráveis de débito e crédito na venda, com prévia no caixa e devolução proporcional.
+
+## Controle por lote
+
+- [x] Recebimento de entregas com frete rateado, consulta e etiquetas por lote.
+- [x] Baixa e reposição por lote no PDV, seleção para ajustes e catálogo offline com códigos de lote.

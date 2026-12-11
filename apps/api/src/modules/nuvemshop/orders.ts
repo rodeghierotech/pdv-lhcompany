@@ -15,6 +15,7 @@ interface ItemRow {
   quantity: number;
   stock_status: string;
   local_variant_id: string | null;
+  deduct_movement_id: string | null;
 }
 
 const itemKey = (i: RemoteOrder['items'][number], idx: number) =>
@@ -28,13 +29,14 @@ async function movement(
     delta: number;
     reason: string;
     key: string;
+    originMovementId?: string | null;
   },
 ): Promise<string> {
   const ins = await maybeOne<{ id: string }>(
     tx,
-    `insert into stock_movements (variant_id, type, quantity_delta, reason, idempotency_key)
-     values ($1, $2, $3, $4, $5) on conflict (idempotency_key) do nothing returning id`,
-    [args.variantId, args.type, args.delta, args.reason, args.key],
+    `insert into stock_movements (variant_id, type, quantity_delta, reason, idempotency_key, lot_origin_movement_id)
+     values ($1, $2, $3, $4, $5, $6) on conflict (idempotency_key) do nothing returning id`,
+    [args.variantId, args.type, args.delta, args.reason, args.key, args.originMovementId ?? null],
   );
   if (ins) return ins.id;
   return (
@@ -149,6 +151,7 @@ export async function applyOrderSnapshot(
             variantId: it.local_variant_id,
             type: 'estorno_pedido_online',
             delta: it.quantity,
+            originMovementId: it.deduct_movement_id,
             reason: `Cancelamento do pedido online #${label}`,
             key: `nuvemshop:order:${conn.external_store_id}:${order.id}:${it.external_item_key}:reposicao`,
           });

@@ -22,6 +22,7 @@ import { AppError, errors } from '../../shared/errors.js';
 import { recordAudit } from '../audit/service.js';
 import { getDiscountLimit } from '../settings/service.js';
 import { requireOpenSession } from '../cash/service.js';
+import { sellableLots } from '../inventory/service.js';
 import { createSaleTx, translateSaleError } from '../sales/service.js';
 
 /** Tolerância de relógio entre dispositivo e servidor. */
@@ -89,6 +90,10 @@ export async function getCatalogSnapshot(
     pool,
     'select id, name, document, phone, credit_limit_cents from customers where active order by lower(name)',
   );
+  const lots = await sellableLots(
+    pool,
+    variants.map((variant) => variant.id),
+  );
   return {
     generatedAt: new Date().toISOString(),
     variants: variants.map((v) => ({
@@ -100,6 +105,7 @@ export async function getCatalogSnapshot(
       color: v.color,
       priceCents: v.price_cents,
       stock: v.stock,
+      lots: lots.get(v.id) ?? [],
     })),
     customers: customers.map((c) => ({
       id: c.id,

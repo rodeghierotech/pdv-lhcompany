@@ -133,6 +133,12 @@ O relatório do Painel lê pedidos sincronizados em `online_orders` e `online_or
 
 ## 8. Decisões (ADR resumido)
 
+### Lotes de estoque (migration 017)
+
+A entrega guarda o frete informado uma única vez. O recebimento distribui o frete pelas peças e registra o rateio em cada lote de variante. O estoque geral continua derivado das movimentações. A alocação imutável por lote registra, na mesma transação, a quantidade e o custo exato da baixa. O saldo presente no corte da migração entra como saldo de abertura do controle por lote, sem nova movimentação.
+
+A variante conserva preço e etiqueta legada. O código do lote identifica a origem da venda presencial. Devoluções e cancelamentos repõem a alocação original, quando conhecida. A Nuvemshop baixa os lotes disponíveis em ordem de entrada. O catálogo offline preserva o lote escolhido e a sincronização registra divergência de saldo sem trocar o lote da venda física.
+
 ### Acréscimo nas vendas com cartão (migration 016)
 
 O administrador configura débito e crédito em pontos-base. Campo vazio equivale a zero. A API recalcula o acréscimo somente sobre as parcelas pagas por cartão no fechamento da venda, agrupando o arredondamento por modalidade. O saldo fiado continua calculado sobre o valor dos itens que ficou sem pagamento. As vendas anteriores têm acréscimo zero.

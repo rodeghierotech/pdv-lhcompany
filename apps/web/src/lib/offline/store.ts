@@ -114,6 +114,7 @@ const toSellable = (v: CatalogVariantDTO): SellableVariantDTO => ({
   color: v.color,
   priceCents: v.priceCents,
   stock: v.stock,
+  lots: v.lots,
 });
 
 /** Busca por nome, SKU ou código de barras no catálogo local. */
@@ -122,6 +123,19 @@ export async function searchLocalVariants(q: string, limit = 30): Promise<Sellab
   if (!needle) return [];
   const db = await getDb();
   const all = await db.getAll('variants');
+  for (const v of all) {
+    const lot = v.lots?.find((candidate) => candidate.code === q.trim());
+    if (lot)
+      return [
+        {
+          ...toSellable(v),
+          barcode: lot.code,
+          batchId: lot.id,
+          lotCode: lot.code,
+          stock: lot.balance,
+        },
+      ];
+  }
   const exact = all.find((variant) => variant.barcode === q.trim());
   const matches = all.filter(
     (v) =>
@@ -184,7 +198,15 @@ export async function enqueueSale(input: EnqueueSaleInput): Promise<LocalOperati
   await tx.objectStore('meta').put({ key: 'sequence', value: seq + 1 });
   for (const item of input.payload.items) {
     const v = await tx.objectStore('variants').get(item.variantId);
-    if (v) await tx.objectStore('variants').put({ ...v, stock: v.stock - item.quantity });
+    if (v) {
+      await tx.objectStore('variants').put({
+        ...v,
+        stock: v.stock - item.quantity,
+        lots: v.lots?.map((lot) =>
+          lot.id === item.batchId ? { ...lot, balance: lot.balance - item.quantity } : lot,
+        ),
+      });
+    }
   }
   await tx.done;
   announce();

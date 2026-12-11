@@ -3,13 +3,13 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { toast } from 'sonner';
 import { parseBRLToCents } from '@pdv/shared';
-import type { Paginated, StockMovementDTO, VariantDTO } from '@pdv/shared';
+import type { Paginated, StockLotDTO, StockMovementDTO, VariantDTO } from '@pdv/shared';
 import { ErrorNotice, MoneyInput } from '@/components/shared';
 import { ConfirmAction } from '@/components/ConfirmAction';
 import { Button } from '@/components/ui/button';
 import { Badge, Table, Td, Th } from '@/components/ui/display';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
-import { Field, Input } from '@/components/ui/form';
+import { Field, Input, Select } from '@/components/ui/form';
 import { useAuth } from '@/hooks/useAuth';
 import { api } from '@/lib/api';
 import { formatDateTime, newIdempotencyKey } from '@/lib/utils';
@@ -27,6 +27,8 @@ function useRefreshStock() {
     void queryClient.invalidateQueries({ queryKey: ['products'] });
     void queryClient.invalidateQueries({ queryKey: ['movements'] });
     void queryClient.invalidateQueries({ queryKey: ['low-stock'] });
+    void queryClient.invalidateQueries({ queryKey: ['lots'] });
+    void queryClient.invalidateQueries({ queryKey: ['pos-search'] });
   };
 }
 
@@ -123,7 +125,19 @@ export function StockAdjustDialog({ variant, open, onOpenChange }: BaseProps) {
   const key = useRef(newIdempotencyKey());
   const [delta, setDelta] = useState('');
   const [reason, setReason] = useState('');
+  const [batchId, setBatchId] = useState('');
+  const [cost, setCost] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const lots = useQuery({
+    queryKey: ['lots', 'adjust', variant.id],
+    enabled: open && Number(delta) < 0,
+    queryFn: () =>
+      api<Paginated<StockLotDTO>>('/stock/lots', {
+        query: { variantId: variant.id, pageSize: 100 },
+      }),
+  });
+  const available = lots.data?.items.filter((lot) => lot.balance > 0) ?? [];
+  const selectedBatchId = batchId || (available.length === 1 ? available[0]?.id : '');
 
   const mutation = useMutation({
     mutationFn: (body: unknown) => api('/stock/adjustments', { method: 'POST', body }),
@@ -145,12 +159,18 @@ export function StockAdjustDialog({ variant, open, onOpenChange }: BaseProps) {
     if (reason.trim().length < 3) return setFormError('Motivo: descreva o motivo do ajuste');
     if (variant.stock + d < 0)
       return setFormError(`O ajuste deixaria o estoque negativo (atual: ${variant.stock})`);
+    const unitCostCents = parseBRLToCents(cost);
+    if (d < 0 && !selectedBatchId) return setFormError('Selecione o lote da saída');
+    if (d > 0 && (unitCostCents === null || unitCostCents < 0)) {
+      return setFormError('Informe o custo unitário do novo lote');
+    }
     setFormError(null);
     mutation.mutate({
       variantId: variant.id,
       delta: d,
       reason: reason.trim(),
       idempotencyKey: key.current,
+      ...(d < 0 ? { batchId: selectedBatchId } : { unitCostCents }),
     });
   }
 
@@ -178,6 +198,33 @@ export function StockAdjustDialog({ variant, open, onOpenChange }: BaseProps) {
               maxLength={300}
             />
           </Field>
+          {Number(delta) < 0 && (
+            <Field label="Lote da saída" htmlFor="adj-lot">
+              <Select
+                id="adj-lot"
+                value={selectedBatchId}
+                onChange={(event) => setBatchId(event.target.value)}
+              >
+                <option value="">{lots.isLoading ? 'Carregando…' : 'Selecione o lote'}</option>
+                {available.map((lot) => (
+                  <option key={lot.id} value={lot.id}>
+                    {lot.code} · {lot.balance} em estoque
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+          {Number(delta) > 0 && (
+            <Field label="Custo unitário do novo lote (R$)" htmlFor="adj-cost">
+              <Input
+                id="adj-cost"
+                value={cost}
+                inputMode="decimal"
+                onChange={(event) => setCost(event.target.value)}
+              />
+            </Field>
+          )}
+          <ErrorNotice error={lots.error} />
           {formError && (
             <p role="alert" className="text-sm text-destructive">
               {formError}

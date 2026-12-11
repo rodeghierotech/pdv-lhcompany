@@ -92,6 +92,11 @@ export function ProductDetailPage() {
             <Button variant="ghost" asChild>
               <Link to="/produtos">Voltar</Link>
             </Button>
+            {can('stock:read') && (
+              <Button variant="outline" asChild>
+                <Link to={`/lotes?productId=${id}`}>Lotes e etiquetas</Link>
+              </Button>
+            )}
             {product.variants.length > 0 && (
               <Button variant="outline" onClick={() => setDialog({ kind: 'labels' })}>
                 <Printer /> Etiquetas

@@ -9,8 +9,18 @@ import type {
   VariantDTO,
 } from '@pdv/shared';
 import { lockKey, many, maybeOne, one, withTransaction } from '../../db/pool.js';
-import { AppError, errors, PG, pgErrorCode } from '../../shared/errors.js';
+import { AppError, errors, PG, pgConstraint, pgErrorCode } from '../../shared/errors.js';
 import { recordAudit } from '../audit/service.js';
+export { sellableLots } from './lots.js';
+
+export function getLotBalance(db: pg.PoolClient, variantId: string, batchId: string) {
+  return maybeOne<{ balance: number; unit_cost_cents: number }>(
+    db,
+    `select s.balance, b.unit_cost_cents from stock_lot_balances s join stock_batches b on b.id = s.batch_id
+     where s.variant_id = $1 and s.batch_id = $2`,
+    [variantId, batchId],
+  );
+}
 
 interface MovementRow {
   id: string;
@@ -80,13 +90,17 @@ interface ExistingMovement {
   type: MovementType;
   quantity_delta: number;
   reverses_movement_id: string | null;
+  batch_id: string | null;
+  unit_cost_cents: number | null;
 }
 
 async function findByKey(tx: pg.PoolClient, key: string): Promise<ExistingMovement | null> {
   return maybeOne<ExistingMovement>(
     tx,
-    `select id, variant_id, type, quantity_delta, reverses_movement_id
-     from stock_movements where idempotency_key = $1`,
+    `select m.id, m.variant_id, m.type, m.quantity_delta, m.reverses_movement_id,
+      m.batch_id, b.unit_cost_cents
+     from stock_movements m left join stock_batches b on b.id = m.batch_id
+     where m.idempotency_key = $1`,
     [key],
   );
 }
@@ -112,6 +126,11 @@ async function replay(
 function translateStockError(err: unknown): never {
   if (err instanceof AppError) throw err;
   const code = pgErrorCode(err);
+  if (pgConstraint(err) === 'stock_lot_short') {
+    throw errors.unprocessable('LOT_INSUFFICIENT_STOCK', 'Saldo insuficiente no lote');
+  }
+  if (pgConstraint(err) === 'stock_lot_invalid')
+    throw errors.validation('Lote inválido para a variante');
   if (code === PG.foreignKeyViolation) throw errors.notFound('Variante');
   if (code === PG.uniqueViolation) {
     throw errors.conflict('DUPLICATE_OPERATION', 'Operação já registrada');
@@ -192,6 +211,12 @@ export async function registerAdjustment(
   input: StockAdjustInput,
   actorId: string,
 ): Promise<MovementResult> {
+  if (
+    (input.delta > 0 && input.batchId) ||
+    (input.delta < 0 && input.unitCostCents !== undefined)
+  ) {
+    throw errors.validation('Escolha o lote para saída ou informe o custo para entrada');
+  }
   try {
     return await withTransaction(pool, async (tx) => {
       await lockKey(tx, `stock:${input.idempotencyKey}`);
@@ -202,7 +227,10 @@ export async function registerAdjustment(
           existing,
           existing.type === 'ajuste' &&
             existing.variant_id === input.variantId &&
-            existing.quantity_delta === input.delta,
+            existing.quantity_delta === input.delta &&
+            (input.delta < 0 && !input.batchId ? existing.batch_id === null : true) &&
+            (input.batchId === undefined || existing.batch_id === input.batchId) &&
+            (input.unitCostCents === undefined || existing.unit_cost_cents === input.unitCostCents),
         );
       }
       const balance = await lockStock(tx, input.variantId);
@@ -212,12 +240,22 @@ export async function registerAdjustment(
           `Ajuste deixaria o estoque negativo (saldo atual: ${balance})`,
         );
       }
+      let batchId = input.batchId ?? null;
+      if (input.delta > 0 && input.unitCostCents !== undefined) {
+        const batch = await one<{ id: string }>(
+          tx,
+          `insert into stock_batches (variant_id, quantity, unit_cost_cents, note, created_by)
+               values ($1, $2, $3, $4, $5) returning id`,
+          [input.variantId, input.delta, input.unitCostCents, input.reason, actorId],
+        );
+        batchId = batch.id;
+      }
       const movement = await one<{ id: string }>(
         tx,
         `insert into stock_movements
-           (variant_id, type, quantity_delta, reason, idempotency_key, actor_id)
-         values ($1, 'ajuste', $2, $3, $4, $5) returning id`,
-        [input.variantId, input.delta, input.reason, input.idempotencyKey, actorId],
+           (variant_id, type, quantity_delta, reason, idempotency_key, actor_id, batch_id)
+         values ($1, 'ajuste', $2, $3, $4, $5, $6) returning id`,
+        [input.variantId, input.delta, input.reason, input.idempotencyKey, actorId, batchId],
       );
       await recordAudit(tx, {
         actorId,

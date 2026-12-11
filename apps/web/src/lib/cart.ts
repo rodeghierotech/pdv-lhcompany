@@ -7,6 +7,8 @@ import type { SellableVariantDTO } from '@pdv/shared';
  */
 export interface CartLine {
   variantId: string;
+  batchId?: string;
+  lotCode?: string;
   sku: string;
   productName: string;
   size: string | null;
@@ -26,6 +28,10 @@ export type CartAction =
   | { type: 'remove'; variantId: string }
   | { type: 'clear' };
 
+export function cartLineKey(item: { variantId: string; batchId?: string }) {
+  return item.batchId ? `${item.variantId}:${item.batchId}` : item.variantId;
+}
+
 const maxQuantity = (line: Pick<CartLine, 'stock'>) => Math.min(line.stock, MAX_ITEM_QUANTITY);
 
 /** Mantém o desconto dentro do valor bruto do item (nunca negativo, nunca acima do item). */
@@ -40,10 +46,11 @@ export function cartReducer(lines: CartLine[], action: CartAction): CartLine[] {
     case 'add': {
       const v = action.variant;
       if (v.stock <= 0) return lines;
-      const existing = lines.find((l) => l.variantId === v.variantId);
+      const key = cartLineKey(v);
+      const existing = lines.find((l) => cartLineKey(l) === key);
       if (existing) {
         return lines.map((l) =>
-          l.variantId === v.variantId
+          cartLineKey(l) === key
             ? clampDiscount({
                 ...l,
                 stock: v.stock,
@@ -56,6 +63,7 @@ export function cartReducer(lines: CartLine[], action: CartAction): CartLine[] {
         ...lines,
         {
           variantId: v.variantId,
+          ...(v.batchId ? { batchId: v.batchId, lotCode: v.lotCode } : {}),
           sku: v.sku,
           productName: v.productName,
           size: v.size,
@@ -69,13 +77,13 @@ export function cartReducer(lines: CartLine[], action: CartAction): CartLine[] {
     }
     case 'setQuantity':
       return lines.map((l) => {
-        if (l.variantId !== action.variantId) return l;
+        if (cartLineKey(l) !== action.variantId) return l;
         const quantity = Math.min(Math.max(Math.trunc(action.quantity) || 1, 1), maxQuantity(l));
         return clampDiscount({ ...l, quantity });
       });
     case 'setDiscount':
       return lines.map((l) =>
-        l.variantId === action.variantId
+        cartLineKey(l) === action.variantId
           ? clampDiscount({ ...l, discountCents: Math.round(action.discountCents) })
           : l,
       );
@@ -95,7 +103,7 @@ export function cartReducer(lines: CartLine[], action: CartAction): CartLine[] {
       );
     }
     case 'remove':
-      return lines.filter((l) => l.variantId !== action.variantId);
+      return lines.filter((l) => cartLineKey(l) !== action.variantId);
     case 'clear':
       return [];
   }

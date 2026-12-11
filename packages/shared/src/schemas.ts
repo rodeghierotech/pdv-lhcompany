@@ -140,6 +140,8 @@ export type StockEntryInput = z.infer<typeof stockEntrySchema>;
 
 export const stockAdjustSchema = z.object({
   variantId: z.string().uuid(),
+  batchId: z.string().uuid().optional(),
+  unitCostCents: cents.optional(),
   delta: z
     .number()
     .int()
@@ -150,6 +152,53 @@ export const stockAdjustSchema = z.object({
   idempotencyKey,
 });
 export type StockAdjustInput = z.infer<typeof stockAdjustSchema>;
+
+export const stockDeliverySchema = z.object({
+  idempotencyKey,
+  freightCents: cents,
+  note: optionalText(300),
+  items: z
+    .array(
+      z.object({
+        variantId: z.string().uuid(),
+        quantity: z.number().int().min(1).max(1_000_000),
+        unitCostCents: cents,
+      }),
+    )
+    .min(1)
+    .max(100),
+});
+export type StockDeliveryInput = z.infer<typeof stockDeliverySchema>;
+
+export const stockLotQuerySchema = z.object({
+  productId: z.string().uuid().optional(),
+  variantId: z.string().uuid().optional(),
+  q: z.string().trim().max(100).optional(),
+  ...pagination,
+});
+export type StockLotQuery = z.infer<typeof stockLotQuerySchema>;
+
+export interface StockLotChoice {
+  id: string;
+  code: string;
+  balance: number;
+}
+
+export interface StockLotDTO extends StockLotChoice {
+  deliveryId: string | null;
+  productId: string;
+  productName: string;
+  variantId: string;
+  sku: string;
+  color: string | null;
+  size: string | null;
+  receivedAt: string;
+  receivedQuantity: number;
+  unitCostCents: number;
+  freightCents: number;
+  totalCostCents: number;
+  note: string | null;
+}
 
 export const stockReverseSchema = z.object({
   reason: z.string().trim().min(3).max(300),
@@ -282,6 +331,7 @@ export type CardFeeRates = z.infer<typeof cardFeeRatesSchema>;
 // ---------- Vendas ----------
 export const saleItemInputSchema = z.object({
   variantId: z.string().uuid(),
+  batchId: z.string().uuid().optional(),
   quantity: z.number().int().min(1).max(MAX_ITEM_QUANTITY),
   /** Preço visto pelo operador: o servidor recusa se o preço vigente for outro. */
   unitPriceCents: cents,
@@ -308,7 +358,7 @@ export const saleCreateSchema = z.object({
     .min(1)
     .max(100)
     .refine(
-      (items) => uniqueBy(items, (i) => i.variantId),
+      (items) => uniqueBy(items, (i) => `${i.variantId}:${i.batchId ?? ''}`),
       'Variante repetida: some as quantidades',
     ),
   /** Vazio = venda inteira fiada (exige cliente). */
@@ -400,6 +450,9 @@ export interface SellableVariantDTO {
   color: string | null;
   priceCents: number;
   stock: number;
+  batchId?: string;
+  lotCode?: string;
+  lots?: StockLotChoice[];
 }
 
 export interface SaleItemDTO {
@@ -415,6 +468,7 @@ export interface SaleItemDTO {
   lineTotalCents: number;
   cardFeeCents: number;
   returnedQuantity: number;
+  lots?: { code: string; quantity: number; costCents: number }[];
 }
 
 export interface SalePaymentDTO {

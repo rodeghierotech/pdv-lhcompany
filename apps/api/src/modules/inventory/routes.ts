@@ -3,10 +3,13 @@ import { z } from 'zod';
 import {
   movementListQuerySchema,
   stockAdjustSchema,
+  stockDeliverySchema,
+  stockLotQuerySchema,
   stockEntrySchema,
   stockReverseSchema,
 } from '@pdv/shared';
 import { parse } from '../../shared/validate.js';
+import { listLots, registerDelivery } from './lots.js';
 import {
   listLowStock,
   listMovements,
@@ -19,6 +22,23 @@ import type pg from 'pg';
 const idParams = z.object({ id: z.string().uuid() });
 
 export const inventoryRoutes: FastifyPluginAsync<{ pool: pg.Pool }> = async (app, { pool }) => {
+  app.get('/stock/lots', { preHandler: app.requirePermission('stock:read') }, async (request) =>
+    listLots(pool, parse(stockLotQuerySchema, request.query)),
+  );
+  app.post(
+    '/stock/deliveries',
+    { preHandler: app.requirePermission('stock:entry') },
+    async (request, reply) => {
+      const result = await registerDelivery(
+        pool,
+        parse(stockDeliverySchema, request.body),
+        request.actor.id,
+      );
+      return reply
+        .code(result.created ? 201 : 200)
+        .send({ id: result.id, replayed: !result.created });
+    },
+  );
   app.get('/stock/movements', { preHandler: app.requirePermission('stock:read') }, async (req) =>
     listMovements(pool, parse(movementListQuerySchema, req.query)),
   );

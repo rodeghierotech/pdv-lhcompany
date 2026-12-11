@@ -120,6 +120,62 @@ describe('autenticação', () => {
   });
 });
 
+describe('entregas e lotes de estoque', () => {
+  it('rateia o frete em centavos, gera códigos de lote e evita entradas duplicadas', async () => {
+    const creation = await inject(
+      'POST',
+      '/products',
+      gerente,
+      productBody({
+        variants: [
+          { sku: 'LOTE-TST-A', priceCents: 100 },
+          { sku: 'LOTE-TST-B', priceCents: 100 },
+        ],
+      }),
+    );
+    expect(creation.statusCode).toBe(201);
+    const [a, b] = creation.json().product.variants;
+    const body = {
+      idempotencyKey: 'delivery-lot-test-001',
+      freightCents: 2,
+      items: [
+        { variantId: a.id, quantity: 1, unitCostCents: 50 },
+        { variantId: b.id, quantity: 2, unitCostCents: 70 },
+      ],
+    };
+    expect((await inject('POST', '/stock/deliveries', vendedor, body)).statusCode).toBe(403);
+    const invalid = await inject('POST', '/stock/deliveries', gerente, {
+      ...body,
+      idempotencyKey: 'delivery-lot-invalid-001',
+      items: [
+        body.items[0],
+        { ...body.items[1], variantId: '00000000-0000-4000-8000-000000000001' },
+      ],
+    });
+    expect(invalid.statusCode).toBe(404);
+    expect(
+      (await inject('GET', `/stock/lots?productId=${a.productId}`, gerente)).json().items,
+    ).toEqual([]);
+    const request = await inject('POST', '/stock/deliveries', gerente, body);
+    expect(request.statusCode, request.body).toBe(201);
+    const delivery = request.json();
+    const replay = await inject('POST', '/stock/deliveries', gerente, body);
+    expect(replay.statusCode).toBe(200);
+    expect(replay.json().id).toBe(delivery.id);
+    const lots = await inject('GET', `/stock/lots?productId=${a.productId}`, gerente);
+    const items = lots.json().items as Array<{
+      variantId: string;
+      freightCents: number;
+      code: string;
+      balance: number;
+    }>;
+    expect(items).toHaveLength(2);
+    expect(items.reduce((sum, line) => sum + line.freightCents, 0)).toBe(2);
+    expect(items.map((line) => line.balance).sort()).toEqual([1, 2]);
+    expect(new Set(items.map((line) => line.code)).size).toBe(2);
+  });
+});
+
 describe('cadastro de clientes', () => {
   it('cadastra sem CPF, mantém a data ao editar outro campo e permite limpar a data', async () => {
     const created = await inject('POST', '/customers', vendedor, {

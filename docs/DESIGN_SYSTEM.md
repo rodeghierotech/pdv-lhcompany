@@ -32,6 +32,8 @@ Button, Input, Label, Badge, Card, Table, Dialog, Toaster (sonner). Novos compon
 
 ## Padrões de interface
 
+- **Gestão → Lotes** centraliza o recebimento de entregas, a consulta de saldos e a impressão A4 ou bobina por lote. O detalhe do produto oferece acesso filtrado. No caixa, uma leitura de etiqueta do lote adiciona a peça diretamente, e a etiqueta legada abre a seleção quando há mais de um lote disponível.
+
 - Em **Configurações → Taxas de cartão**, débito e crédito têm campos de percentual independentes. No caixa, o valor editável de cada pagamento é a parcela antes do acréscimo. A tela mostra quanto cobrar no cartão, a taxa somada e o total antes da confirmação.
 
 - No caixa, **Despesas mensais** mostra a competência, vencimento, valor e situação. Para registrar uma pendência, o operador escolhe a forma de pagamento e confirma. O mesmo seletor aparece no diálogo de despesa avulsa.

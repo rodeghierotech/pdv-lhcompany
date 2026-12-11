@@ -23,6 +23,7 @@ import type { Db, ObserveDatabaseTiming } from '../../db/pool.js';
 import { AppError, errors, PG, pgConstraint, pgErrorCode } from '../../shared/errors.js';
 import { escapeLike } from '../../shared/validate.js';
 import { recordAudit, wasProductCreationDeleted } from '../audit/service.js';
+import { sellableLots } from '../inventory/service.js';
 import {
   deleteUnusedProduct,
   deleteUnusedVariant,
@@ -90,6 +91,11 @@ function translateCatalogError(err: unknown): never {
   if (err instanceof AppError) throw err;
   const code = pgErrorCode(err);
   const constraint = pgConstraint(err);
+  if (constraint === 'variant_lot_barcode_reserved') {
+    throw errors.validation(
+      'Códigos no formato LT seguido de dez dígitos são reservados para lotes',
+    );
+  }
   if (constraint === 'product_variants_generated_barcode_immutable') {
     throw errors.conflict('BARCODE_IMMUTABLE', 'O código de barras interno é permanente');
   }
@@ -562,23 +568,33 @@ export async function searchSellableVariants(
         color: string | null;
         price_cents: number;
         stock: number;
+        batch_id: string | null;
+        lot_code: string | null;
+        lot_stock: number | null;
       }>(
         db,
         `select v.id as variant_id, p.id as product_id, p.name as product_name, v.sku, v.barcode,
-            v.size, v.color, v.price_cents, coalesce(s.quantity, 0)::int as stock
+            v.size, v.color, v.price_cents, coalesce(s.quantity, 0)::int as stock,
+            b.id as batch_id, b.lot_code, ls.balance as lot_stock
      from product_variants v
      join products p on p.id = v.product_id
      left join stock_levels s on s.variant_id = v.id
+     left join stock_batches b on b.variant_id = v.id and b.lot_code = $1
+     left join stock_lot_balances ls on ls.batch_id = b.id
      where v.active and p.active
-       and (coalesce(v.barcode = $1, false) or lower(v.sku) = lower($1)
+       and (b.id is not null or coalesce(v.barcode = $1, false) or lower(v.sku) = lower($1)
             or v.sku ilike $2 or p.name ilike $2
             or (coalesce(v.size, '') || ' ' || coalesce(v.color, '')) ilike $2)
-     order by coalesce(v.barcode = $1, false) desc, (lower(v.sku) = lower($1)) desc,
+     order by (b.id is not null) desc, coalesce(v.barcode = $1, false) desc, (lower(v.sku) = lower($1)) desc,
               lower(p.name), v.sku
      limit 20`,
         [q, like],
       ),
     observe,
+  );
+  const groupedLots = await sellableLots(
+    pool,
+    rows.map((row) => row.variant_id),
   );
   return rows.map((r) => ({
     variantId: r.variant_id,
@@ -589,6 +605,10 @@ export async function searchSellableVariants(
     size: r.size,
     color: r.color,
     priceCents: r.price_cents,
-    stock: r.stock,
+    stock: r.lot_stock ?? r.stock,
+    lots: groupedLots.get(r.variant_id) ?? [],
+    ...(r.batch_id && r.lot_code
+      ? { batchId: r.batch_id, lotCode: r.lot_code, barcode: r.lot_code }
+      : {}),
   }));
 }

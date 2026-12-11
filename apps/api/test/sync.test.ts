@@ -137,6 +137,44 @@ const sync = (d: Device, operations: unknown[], grant = d.grant) =>
     payload: { deviceId: d.id, grant, operations },
   });
 
+it('mantém o lote identificado na venda offline mesmo quando o saldo fica negativo', async () => {
+  const variant = await newVariant(10000, 1);
+  const listed = await ctx.app.inject({
+    method: 'GET',
+    url: `/stock/lots?variantId=${variant.id}`,
+    headers: auth(vendedor),
+  });
+  const lot = listed.json().items[0] as { id: string; code: string };
+  const device = await newDevice();
+  const item = {
+    variantId: variant.id,
+    batchId: lot.id,
+    unitPriceCents: 10000,
+    quantity: 1,
+    discountCents: 0,
+  };
+  const [first, second] = await results(device, [
+    op(device, variant, {}, { items: [item] }),
+    op(device, variant, {}, { items: [item] }),
+  ]);
+  expect(first?.status).toBe('confirmada');
+  expect(second?.status).toBe('confirmada');
+  expect(second?.conflicts).toContainEqual(expect.objectContaining({ code: 'STOCK_NEGATIVE' }));
+  const detail = await ctx.app.inject({
+    method: 'GET',
+    url: `/sales/${second?.saleId}`,
+    headers: auth(vendedor),
+  });
+  expect(detail.json().sale.items[0].lots).toContainEqual(
+    expect.objectContaining({ code: lot.code, quantity: 1 }),
+  );
+  const { rows } = await ctx.pool.query(
+    'select balance from stock_lot_balances where batch_id = $1',
+    [lot.id],
+  );
+  expect(rows[0]?.balance).toBe(-1);
+});
+
 it('sincroniza a taxa de débito da autorização offline mesmo após alterar a configuração', async () => {
   const configure = (debitBp: number | null) =>
     ctx.app.inject({
