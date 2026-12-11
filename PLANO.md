@@ -254,3 +254,4 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Ve
 
 - [x] Recebimento de entregas com frete rateado, consulta e etiquetas por lote.
 - [x] Baixa e reposição por lote no PDV, seleção para ajustes e catálogo offline com códigos de lote.
+- [x] Custo unitário com frete no seletor de lotes do PDV.

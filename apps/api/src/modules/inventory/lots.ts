@@ -125,17 +125,31 @@ export async function registerDelivery(pool: pg.Pool, input: StockDeliveryInput,
 }
 
 export async function sellableLots(db: Db, variantIds: string[]) {
-  const rows = await many<StockLotChoice & { variantId: string }>(
+  const rows = await many<
+    StockLotChoice & {
+      variantId: string;
+      quantity: number;
+      unit_cost_cents: number;
+      freight_cents: number;
+    }
+  >(
     db,
-    `select b.id, b.lot_code as code, s.balance, b.variant_id as "variantId"
+    `select b.id, b.lot_code as code, s.balance, b.variant_id as "variantId",
+            b.quantity, b.unit_cost_cents, b.freight_cents
      from stock_batches b join stock_lot_balances s on s.batch_id = b.id
      where b.variant_id = any($1::uuid[]) and s.balance > 0 order by b.received_at, b.lot_code`,
     [variantIds],
   );
   const grouped = new Map<string, StockLotChoice[]>();
-  for (const { variantId, ...lot } of rows) {
+  for (const { variantId, quantity, unit_cost_cents, freight_cents, ...lot } of rows) {
     const choices = grouped.get(variantId) ?? [];
-    choices.push(lot);
+    choices.push({
+      ...lot,
+      unitCostWithFreightCents: {
+        min: unit_cost_cents + Math.floor(freight_cents / quantity),
+        max: unit_cost_cents + Math.ceil(freight_cents / quantity),
+      },
+    });
     grouped.set(variantId, choices);
   }
   return grouped;

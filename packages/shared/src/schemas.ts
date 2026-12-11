@@ -182,6 +182,7 @@ export interface StockLotChoice {
   id: string;
   code: string;
   balance: number;
+  unitCostWithFreightCents?: { min: number; max: number };
 }
 
 export interface StockLotDTO extends StockLotChoice {

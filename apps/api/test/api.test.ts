@@ -173,6 +173,13 @@ describe('entregas e lotes de estoque', () => {
     expect(items.reduce((sum, line) => sum + line.freightCents, 0)).toBe(2);
     expect(items.map((line) => line.balance).sort()).toEqual([1, 2]);
     expect(new Set(items.map((line) => line.code)).size).toBe(2);
+    const search = await inject('GET', '/pos/variants?q=LOTE-TST-B', vendedor);
+    expect(search.statusCode).toBe(200);
+    expect(search.json().items[0].lots).toEqual([
+      expect.objectContaining({
+        unitCostWithFreightCents: { min: 70, max: 71 },
+      }),
+    ]);
   });
 });
 

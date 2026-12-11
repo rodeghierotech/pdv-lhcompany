@@ -1186,7 +1186,7 @@ export function PosPage() {
                   <Button
                     key={lot.id}
                     variant="outline"
-                    className="w-full justify-between"
+                    className="h-auto w-full justify-between py-2.5 text-left"
                     onClick={() => {
                       addVariant({
                         ...choosingLot,
@@ -1197,8 +1197,17 @@ export function PosPage() {
                       setChoosingLot(null);
                     }}
                   >
-                    {lot.code}
-                    <span>{lot.balance} em estoque</span>
+                    <span className="min-w-0">
+                      <span className="block">{lot.code}</span>
+                      {lot.unitCostWithFreightCents && (
+                        <span className="block text-xs font-normal whitespace-normal text-muted-foreground">
+                          Custo por peça: {formatBRL(lot.unitCostWithFreightCents.min)}
+                          {lot.unitCostWithFreightCents.max !== lot.unitCostWithFreightCents.min &&
+                            ` a ${formatBRL(lot.unitCostWithFreightCents.max)}`}
+                        </span>
+                      )}
+                    </span>
+                    <span className="shrink-0">{lot.balance} em estoque</span>
                   </Button>
                 ))}
             </div>
