@@ -11,6 +11,7 @@ import { errors } from '../../shared/errors.js';
 import { parse } from '../../shared/validate.js';
 import { getActiveUser } from '../auth/service.js';
 import { recordAudit } from '../audit/service.js';
+import { getCardFeeRates } from '../settings/service.js';
 import { createGrantSigner } from './grant.js';
 import {
   acknowledgeConflicts,
@@ -36,7 +37,8 @@ export const syncRoutes: FastifyPluginAsync<{ pool: pg.Pool; env: Env }> = async
   app.post('/auth/offline-grant', sell, async (request) => {
     const { deviceId } = parse(offlineGrantRequestSchema, request.body);
     await registerDevice(pool, deviceId, request.actor.id);
-    const { grant, claims } = signer.issue(request.actor, deviceId);
+    const cardFeeRates = await getCardFeeRates(pool);
+    const { grant, claims } = signer.issue(request.actor, deviceId, undefined, cardFeeRates);
     await recordAudit(pool, {
       actorId: request.actor.id,
       action: 'sync.grant',
@@ -48,6 +50,7 @@ export const syncRoutes: FastifyPluginAsync<{ pool: pg.Pool; env: Env }> = async
       grant,
       issuedAt: new Date(claims.iat).toISOString(),
       expiresAt: new Date(claims.exp).toISOString(),
+      cardFeeRates,
     };
   });
 

@@ -1,6 +1,7 @@
 import { openDB } from 'idb';
 import type { DBSchema, IDBPDatabase } from 'idb';
 import type {
+  CardFeeRates,
   CatalogCustomerDTO,
   CatalogVariantDTO,
   OfflineSalePayload,
@@ -42,7 +43,16 @@ export type MetaValue =
   | { key: 'sequence'; value: number }
   | { key: 'session'; value: { user: UserDTO; savedAt: number } }
   | { key: 'cash'; value: { sessionId: string; number: number; userId: string; savedAt: number } }
-  | { key: 'grant'; value: { grant: string; userId: string; issuedAt: number; expiresAt: number } }
+  | {
+      key: 'grant';
+      value: {
+        grant: string;
+        userId: string;
+        issuedAt: number;
+        expiresAt: number;
+        cardFeeRates?: CardFeeRates;
+      };
+    }
   | {
       key: 'catalog';
       value: { generatedAt: string; discountLimitBp: number; userId: string };

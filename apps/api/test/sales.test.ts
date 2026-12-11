@@ -90,6 +90,53 @@ const saleBody = (items: unknown[], payments: unknown[], extra: Record<string, u
 });
 const postSale = (token: string, body: unknown) => inject('POST', '/sales', token, body);
 
+describe('taxa de cartão nas vendas', () => {
+  it('cobra apenas a taxa configurada sobre a parcela de cartão e preserva o acréscimo no estorno', async () => {
+    const v = await newVariant();
+    const rates = { debitBp: null, creditBp: 300 };
+    expect((await inject('PUT', '/settings/card-fees', vendedor, rates)).statusCode).toBe(403);
+    expect((await inject('PUT', '/settings/card-fees', admin, rates)).statusCode).toBe(200);
+    try {
+      const body = saleBody(
+        [item(v)],
+        [pay('debito', 2000), pay('credito', 5000), pay('pix', 3000)],
+        { expectedCardFeeCents: 150 },
+      );
+      expect((await postSale(gerente, { ...body, expectedCardFeeCents: 0 })).statusCode).toBe(409);
+      expect(await stockOf(v.id)).toBe(10);
+      const created = await postSale(gerente, body);
+      expect(created.statusCode, created.body).toBe(201);
+      const sale = created.json().sale;
+      expect(sale).toMatchObject({ totalCents: 10150, cardFeeCents: 150, balanceCents: 0 });
+      expect(sale.payments).toContainEqual(
+        expect.objectContaining({ method: 'credito', amountCents: 5150 }),
+      );
+      expect((await postSale(gerente, body)).json().sale.id).toBe(sale.id);
+      const preview = await inject('POST', `/sales/${sale.id}/returns/preview`, gerente, {
+        items: [{ saleItemId: sale.items[0].id, quantity: 1 }],
+      });
+      expect(preview.json().preview.refundDueCents).toBe(10150);
+      const refunded = await inject('POST', `/sales/${sale.id}/returns`, gerente, {
+        idempotencyKey: `ret-fee-${uid()}`,
+        reason: 'Devolução do item',
+        items: [{ saleItemId: sale.items[0].id, quantity: 1 }],
+        refunds: [pay('credito', 5150), pay('debito', 2000), pay('pix', 3000)],
+      });
+      expect(refunded.statusCode, refunded.body).toBe(201);
+      expect(refunded.json().sale).toMatchObject({
+        status: 'devolvida',
+        returnedCents: 10150,
+        balanceCents: 0,
+      });
+    } finally {
+      expect(
+        (await inject('PUT', '/settings/card-fees', admin, { debitBp: null, creditBp: null }))
+          .statusCode,
+      ).toBe(200);
+    }
+  });
+});
+
 const stockOf = async (variantId: string): Promise<number> =>
   (await ctx.pool.query('select quantity from stock_levels where variant_id = $1', [variantId]))
     .rows[0].quantity;

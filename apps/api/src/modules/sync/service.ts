@@ -128,6 +128,7 @@ interface OpRow {
   payload: SyncOperationInput['payload'];
   client_created_at: Date;
   cash_session_id: string | null;
+  card_fee_rates: OfflineGrantClaims['cardFeeRates'] | null;
 }
 
 interface Outcome {
@@ -144,14 +145,15 @@ async function saveOutcome(
   userId: string,
   opHash: string,
   outcome: Outcome,
+  cardFeeRates?: OfflineGrantClaims['cardFeeRates'] | null,
 ): Promise<void> {
   await tx.query(
     `insert into sync_operations
        (operation_id, device_id, sequence, user_id, type, payload, request_hash, depends_on,
         reverses_operation_id, client_created_at, status, last_error_code, last_error_message, sale_id,
-        cash_session_id)
+        cash_session_id, card_fee_rates)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-            (select id from cash_sessions where id = $15))
+            (select id from cash_sessions where id = $15), $16)
      on conflict (operation_id) do update
        set status = excluded.status,
            attempts = sync_operations.attempts + 1,
@@ -175,6 +177,7 @@ async function saveOutcome(
       outcome.error?.message ?? null,
       outcome.saleId ?? null,
       op.cashSessionId,
+      cardFeeRates ? JSON.stringify(cardFeeRates) : null,
     ],
   );
   if (outcome.status !== 'falha_recuperavel') {
@@ -339,6 +342,7 @@ async function processOne(
         'select * from sync_operations where operation_id = $1',
         [op.operationId],
       );
+      const cardFeeRates = existing ? existing.card_fee_rates : ctx.claims.cardFeeRates;
       if (existing) {
         if (existing.request_hash !== opHash) {
           throw errors.conflict(
@@ -373,11 +377,19 @@ async function processOne(
         const blocking: SyncConflictDTO[] = recoverable
           ? []
           : [{ code, blocking: true, message, details }, ...conflicts];
-        await saveOutcome(tx, op, ctx.deviceId, ctx.user.id, opHash, {
-          status,
-          error: { code, message },
-          conflicts: blocking,
-        });
+        await saveOutcome(
+          tx,
+          op,
+          ctx.deviceId,
+          ctx.user.id,
+          opHash,
+          {
+            status,
+            error: { code, message },
+            conflicts: blocking,
+          },
+          cardFeeRates,
+        );
         return {
           operationId: op.operationId,
           status,
@@ -434,14 +446,22 @@ async function processOne(
           tx,
           { ...op.payload, idempotencyKey: `op:${op.operationId}` },
           { id: ctx.user.id, role: ctx.user.role },
-          { occurredAt, syncOperationId: op.operationId, cashSession: cs, conflicts },
+          { occurredAt, syncOperationId: op.operationId, cashSession: cs, conflicts, cardFeeRates },
         );
         await tx.query('release savepoint apply_op');
-        await saveOutcome(tx, op, ctx.deviceId, ctx.user.id, opHash, {
-          status: 'confirmada',
-          saleId: sale.sale.id,
-          conflicts,
-        });
+        await saveOutcome(
+          tx,
+          op,
+          ctx.deviceId,
+          ctx.user.id,
+          opHash,
+          {
+            status: 'confirmada',
+            saleId: sale.sale.id,
+            conflicts,
+          },
+          cardFeeRates,
+        );
         return {
           operationId: op.operationId,
           status: 'confirmada',
@@ -482,11 +502,19 @@ async function processOne(
     try {
       await withTransaction(pool, async (tx) => {
         await registerDevice(tx, ctx.deviceId, ctx.user.id);
-        await saveOutcome(tx, op, ctx.deviceId, ctx.user.id, opHash, {
-          status: 'falha_recuperavel',
-          error: { code: c.code, message: c.message },
-          conflicts: [],
-        });
+        await saveOutcome(
+          tx,
+          op,
+          ctx.deviceId,
+          ctx.user.id,
+          opHash,
+          {
+            status: 'falha_recuperavel',
+            error: { code: c.code, message: c.message },
+            conflicts: [],
+          },
+          ctx.claims.cardFeeRates,
+        );
       });
     } catch {
       // sem registro: o cliente mantém a operação pendente e reenvia
@@ -634,10 +662,11 @@ export async function resolveOperation(
             cashSession: cs,
             approved: true,
             conflicts,
+            cardFeeRates: row.card_fee_rates,
           },
         );
         if (cs.sessionId !== cs.originSessionId) {
-          const received = row.payload.payments.reduce((n, p) => n + p.amountCents, 0);
+          const received = sale.sale.receivedCents;
           const cash = row.payload.payments
             .filter((p) => p.method === 'dinheiro')
             .reduce((n, p) => n + p.amountCents, 0);

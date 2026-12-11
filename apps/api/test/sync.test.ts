@@ -136,6 +136,44 @@ const sync = (d: Device, operations: unknown[], grant = d.grant) =>
     url: '/sync/operations',
     payload: { deviceId: d.id, grant, operations },
   });
+
+it('sincroniza a taxa de débito da autorização offline mesmo após alterar a configuração', async () => {
+  const configure = (debitBp: number | null) =>
+    ctx.app.inject({
+      method: 'PUT',
+      url: '/settings/card-fees',
+      headers: auth(ctx.tokenFor('admin')),
+      payload: { debitBp, creditBp: null },
+    });
+  expect((await configure(210)).statusCode).toBe(200);
+  try {
+    const device = await newDevice();
+    const variant = await newVariant();
+    expect((await configure(500)).statusCode).toBe(200);
+    const operation = op(
+      device,
+      variant,
+      {},
+      {
+        payments: [{ method: 'debito', amountCents: variant.priceCents }],
+        expectedCardFeeCents: 210,
+      },
+    );
+    const [confirmed] = await results(device, [operation]);
+    expect(confirmed?.status).toBe('confirmada');
+    const sale = await ctx.app.inject({
+      method: 'GET',
+      url: `/sales/${confirmed?.saleId}`,
+      headers: auth(vendedor),
+    });
+    expect(sale.json().sale).toMatchObject({ cardFeeCents: 210, totalCents: 10210 });
+    const [replay] = await results(device, [operation]);
+    expect(replay?.saleId).toBe(confirmed?.saleId);
+  } finally {
+    expect((await configure(null)).statusCode).toBe(200);
+  }
+});
+
 const results = async (d: Device, operations: unknown[]) => {
   const res = await sync(d, operations);
   expect(res.statusCode).toBe(200);

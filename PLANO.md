@@ -244,3 +244,7 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Ve
 ## Despesas do caixa
 
 - [x] Forma de pagamento nas despesas avulsas e cadastro de despesas mensais com confirmação manual por competência.
+
+## Pagamentos com cartão
+
+- [x] Acréscimos configuráveis de débito e crédito na venda, com prévia no caixa e devolução proporcional.

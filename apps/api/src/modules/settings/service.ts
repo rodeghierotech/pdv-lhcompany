@@ -1,8 +1,38 @@
 import type pg from 'pg';
-import type { DiscountLimitDTO, Role } from '@pdv/shared';
-import { many, maybeOne, withTransaction } from '../../db/pool.js';
+import { NO_CARD_FEES } from '@pdv/shared';
+import type { CardFeeRates, DiscountLimitDTO, Role } from '@pdv/shared';
+import { lockKey, many, maybeOne, withTransaction } from '../../db/pool.js';
 import type { Db } from '../../db/pool.js';
 import { recordAudit } from '../audit/service.js';
+
+export async function getCardFeeRates(db: Db): Promise<CardFeeRates> {
+  return (
+    (await maybeOne<CardFeeRates>(
+      db,
+      'select debit_bp as "debitBp", credit_bp as "creditBp" from card_fee_settings where singleton',
+    )) ?? NO_CARD_FEES
+  );
+}
+
+export async function updateCardFeeRates(pool: pg.Pool, rates: CardFeeRates, actorId: string) {
+  return withTransaction(pool, async (tx) => {
+    await lockKey(tx, 'settings:card-fees');
+    const before = await getCardFeeRates(tx);
+    await tx.query(
+      `insert into card_fee_settings (singleton, debit_bp, credit_bp, updated_by) values (true, $1, $2, $3)
+       on conflict (singleton) do update set debit_bp = excluded.debit_bp, credit_bp = excluded.credit_bp,
+         updated_by = excluded.updated_by`,
+      [rates.debitBp, rates.creditBp, actorId],
+    );
+    await recordAudit(tx, {
+      actorId,
+      action: 'settings.card_fees',
+      entity: 'card_fee_settings',
+      payload: { from: before, to: rates },
+    });
+    return rates;
+  });
+}
 
 export async function listDiscountLimits(db: Db): Promise<DiscountLimitDTO[]> {
   const rows = await many<{ role: Role; max_discount_bp: number }>(

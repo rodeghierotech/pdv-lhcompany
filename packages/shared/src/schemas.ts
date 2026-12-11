@@ -273,6 +273,12 @@ export const discountLimitUpdateSchema = z.object({
 });
 export type DiscountLimitUpdateInput = z.infer<typeof discountLimitUpdateSchema>;
 
+export const cardFeeRatesSchema = z.object({
+  debitBp: z.number().int().min(0).max(10_000).nullable(),
+  creditBp: z.number().int().min(0).max(10_000).nullable(),
+});
+export type CardFeeRates = z.infer<typeof cardFeeRatesSchema>;
+
 // ---------- Vendas ----------
 export const saleItemInputSchema = z.object({
   variantId: z.string().uuid(),
@@ -307,6 +313,9 @@ export const saleCreateSchema = z.object({
     ),
   /** Vazio = venda inteira fiada (exige cliente). */
   payments: z.array(paymentInputSchema).max(10).default([]),
+  /** Acréscimo exibido no caixa, confirmado contra as taxas autorizadas no servidor. */
+  expectedCardFeeCents: z.number().int().min(0).max(MAX_SALE_SUBTOTAL_CENTS).optional(),
+  expectedCardFeeRates: cardFeeRatesSchema.optional(),
   /** Vencimento opcional do saldo (AAAA-MM-DD). Só vale com saldo a receber. */
   dueDate: z.preprocess(emptyToUndefined, dateOnly.optional()),
 });
@@ -404,6 +413,7 @@ export interface SaleItemDTO {
   unitPriceCents: number;
   discountCents: number;
   lineTotalCents: number;
+  cardFeeCents: number;
   returnedQuantity: number;
 }
 
@@ -446,6 +456,7 @@ export interface SaleDTO extends SaleListItemDTO {
   customerId: string | null;
   subtotalCents: number;
   discountCents: number;
+  cardFeeCents: number;
   /** Líquido recebido (recebimentos − estornos). */
   receivedCents: number;
   returnedCents: number;

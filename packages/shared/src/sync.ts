@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { saleCreateSchema } from './schemas.js';
+import type { CardFeeRates } from './schemas.js';
 
 /** Estados de sincronização exibidos ao operador. */
 export const SYNC_STATES = [
@@ -27,6 +28,7 @@ export interface OfflineGrantClaims {
   iat: number;
   exp: number;
   jti: string;
+  cardFeeRates?: CardFeeRates;
 }
 
 export const offlineSalePayloadSchema = saleCreateSchema.omit({ idempotencyKey: true });

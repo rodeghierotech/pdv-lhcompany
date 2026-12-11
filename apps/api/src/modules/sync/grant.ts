@@ -1,6 +1,6 @@
 import { createHmac, hkdfSync, randomUUID, timingSafeEqual } from 'node:crypto';
-import { OFFLINE_GRANT_MAX_AGE_MS } from '@pdv/shared';
-import type { OfflineGrantClaims, Role } from '@pdv/shared';
+import { cardFeeRatesSchema, OFFLINE_GRANT_MAX_AGE_MS } from '@pdv/shared';
+import type { CardFeeRates, OfflineGrantClaims, Role } from '@pdv/shared';
 import { errors } from '../../shared/errors.js';
 
 const b64u = (buf: Buffer | string): string => Buffer.from(buf).toString('base64url');
@@ -15,7 +15,12 @@ export function createGrantSigner(secret: string) {
   const mac = (data: string): Buffer => createHmac('sha256', key).update(data).digest();
 
   return {
-    issue(user: { id: string; role: Role }, deviceId: string, now = Date.now()) {
+    issue(
+      user: { id: string; role: Role },
+      deviceId: string,
+      now = Date.now(),
+      cardFeeRates?: CardFeeRates,
+    ) {
       const claims: OfflineGrantClaims = {
         v: 1,
         sub: user.id,
@@ -24,6 +29,7 @@ export function createGrantSigner(secret: string) {
         iat: now,
         exp: now + OFFLINE_GRANT_MAX_AGE_MS,
         jti: randomUUID(),
+        cardFeeRates,
       };
       const body = b64u(JSON.stringify(claims));
       return { grant: `${body}.${b64u(mac(body))}`, claims };
@@ -44,6 +50,8 @@ export function createGrantSigner(secret: string) {
         if (claims.v !== 1 || !claims.sub || !claims.did || !(claims.exp > claims.iat))
           throw new Error();
         if (claims.exp - claims.iat > OFFLINE_GRANT_MAX_AGE_MS) throw new Error();
+        if (claims.cardFeeRates && !cardFeeRatesSchema.safeParse(claims.cardFeeRates).success)
+          throw new Error();
         return claims;
       } catch {
         throw errors.unauthorized('Autorização offline inválida');

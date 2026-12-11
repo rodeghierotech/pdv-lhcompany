@@ -463,7 +463,9 @@ export function SaleDetailPage() {
                         {i.discountCents ? formatBRL(i.discountCents) : '—'}
                       </Td>
                       <Td className="text-right tabular-nums">{i.returnedQuantity || '—'}</Td>
-                      <Td className="text-right tabular-nums">{formatBRL(i.lineTotalCents)}</Td>
+                      <Td className="text-right tabular-nums">
+                        {formatBRL(i.lineTotalCents - (i.cardFeeCents ?? 0))}
+                      </Td>
                     </tr>
                   ))}
                 </tbody>
@@ -477,6 +479,12 @@ export function SaleDetailPage() {
                   <dt className="text-muted-foreground">Desconto</dt>
                   <dd className="tabular-nums">{formatBRL(sale.discountCents)}</dd>
                 </div>
+                {sale.cardFeeCents > 0 && (
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Taxa de cartão</dt>
+                    <dd className="tabular-nums">{formatBRL(sale.cardFeeCents)}</dd>
+                  </div>
+                )}
                 <div className="flex justify-between font-semibold">
                   <dt>Total</dt>
                   <dd className="tabular-nums">{formatBRL(sale.totalCents)}</dd>

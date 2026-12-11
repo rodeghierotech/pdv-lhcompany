@@ -1,15 +1,18 @@
 import { createHash } from 'node:crypto';
 import type pg from 'pg';
 import {
+  cardFeePayments,
   computeReturnEffect,
   computeSaleTotals,
   isDiscountWithinLimit,
   lineGrossCents,
   lineTotalCents,
   MAX_SALE_SUBTOTAL_CENTS,
+  NO_CARD_FEES,
   returnItemAmountCents,
 } from '@pdv/shared';
 import type {
+  CardFeeRates,
   Paginated,
   PaymentMethod,
   PaymentStatus,
@@ -32,7 +35,7 @@ import { escapeLike } from '../../shared/validate.js';
 import { recordAudit } from '../audit/service.js';
 import { customerDebt } from '../customers/service.js';
 import { requireOpenSession } from '../cash/service.js';
-import { getDiscountLimit } from '../settings/service.js';
+import { getCardFeeRates, getDiscountLimit } from '../settings/service.js';
 
 export interface SaleActor {
   id: string;
@@ -63,6 +66,7 @@ interface SaleRow {
   subtotal_cents: number;
   discount_cents: number;
   total_cents: number;
+  card_fee_cents: number;
   received_cents: number;
   returned_cents: number;
   balance_cents: number;
@@ -75,7 +79,7 @@ interface SaleRow {
 const SALE_SELECT = `
   select s.id, s.number::text as number, s.created_at, s.status, ss.payment_status,
          s.customer_id, c.name as customer_name, u.name as seller_name,
-         s.subtotal_cents, s.discount_cents, s.total_cents,
+         s.subtotal_cents, s.discount_cents, s.total_cents, s.card_fee_cents,
          ss.received_cents, ss.returned_cents, ss.balance_cents,
          s.note, to_char(s.due_date, 'YYYY-MM-DD') as due_date, s.cancelled_at, s.cancel_reason
   from sales s
@@ -110,11 +114,12 @@ export async function getSale(db: Db, id: string): Promise<SaleDTO> {
     unit_price_cents: number;
     discount_cents: number;
     line_total_cents: number;
+    card_fee_cents: number;
     returned_quantity: number;
   }>(
     db,
     `select i.id, i.variant_id, i.sku, i.product_name, i.size, i.color, i.quantity,
-            i.unit_price_cents, i.discount_cents, i.line_total_cents,
+            i.unit_price_cents, i.discount_cents, i.line_total_cents, i.card_fee_cents,
             coalesce((select sum(ri.quantity) from sale_return_items ri where ri.sale_item_id = i.id), 0)::int
               as returned_quantity
      from sale_items i where i.sale_id = $1 order by i.position`,
@@ -171,6 +176,7 @@ export async function getSale(db: Db, id: string): Promise<SaleDTO> {
     ...listItem(row),
     customerId: row.customer_id,
     subtotalCents: row.subtotal_cents,
+    cardFeeCents: row.card_fee_cents,
     discountCents: row.discount_cents,
     receivedCents: row.received_cents,
     returnedCents: row.returned_cents,
@@ -189,6 +195,7 @@ export async function getSale(db: Db, id: string): Promise<SaleDTO> {
       unitPriceCents: i.unit_price_cents,
       discountCents: i.discount_cents,
       lineTotalCents: i.line_total_cents,
+      cardFeeCents: i.card_fee_cents,
       returnedQuantity: i.returned_quantity,
     })),
     payments: payments.map((p) => ({
@@ -340,6 +347,7 @@ export interface OfflineSaleOptions {
   cashSession: { sessionId: string; originSessionId: string };
   /** Saída: divergências informativas detectadas. */
   conflicts: SyncConflictDTO[];
+  cardFeeRates?: CardFeeRates | null;
 }
 
 export async function createSale(
@@ -369,6 +377,7 @@ export async function createSaleTx(
     payments: [...input.payments].sort(
       (a, b) => a.method.localeCompare(b.method) || a.amountCents - b.amountCents,
     ),
+    ...(input.expectedCardFeeCents ? { expectedCardFeeCents: input.expectedCardFeeCents } : {}),
   });
 
   {
@@ -522,6 +531,28 @@ export async function createSaleTx(
         });
       }
       const balanceCents = totals.totalCents - paidCents;
+      const rates = offline ? (offline.cardFeeRates ?? NO_CARD_FEES) : await getCardFeeRates(tx);
+      const chargedPayments = cardFeePayments(input.payments, rates);
+      const cardFeeCents = chargedPayments.reduce((sum, payment) => sum + payment.feeCents, 0);
+      const preview =
+        input.expectedCardFeeRates && cardFeePayments(input.payments, input.expectedCardFeeRates);
+      if (
+        cardFeeCents !== (input.expectedCardFeeCents ?? 0) ||
+        preview?.some((payment, index) => payment.feeCents !== chargedPayments[index]?.feeCents)
+      ) {
+        throw new AppError(
+          'CARD_FEE_CHANGED',
+          409,
+          'A taxa de cartão mudou. Confira o total da venda.',
+          {
+            cardFeeCents,
+          },
+        );
+      }
+      const chargedTotal = totals.totalCents + cardFeeCents;
+      if (chargedTotal > MAX_SALE_SUBTOTAL_CENTS) {
+        throw errors.unprocessable('SALE_TOO_LARGE', 'Valor da venda acima do limite permitido');
+      }
       if (input.dueDate) {
         if (balanceCents === 0) {
           throw errors.unprocessable(
@@ -576,15 +607,15 @@ export async function createSaleTx(
         tx,
         `insert into sales (customer_id, seller_id, subtotal_cents, discount_cents, total_cents,
                             note, idempotency_key, request_hash, cash_session_id, due_date,
-                            created_at, origin, sync_operation_id, origin_cash_session_id)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, coalesce($11::timestamptz, now()), $12, $13, $14)
+                            created_at, origin, sync_operation_id, origin_cash_session_id, card_fee_cents)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, coalesce($11::timestamptz, now()), $12, $13, $14, $15)
          returning id, number::text as number`,
         [
           input.customerId ?? null,
           actor.id,
           totals.subtotalCents,
           totals.discountCents,
-          totals.totalCents,
+          chargedTotal,
           input.note ?? null,
           input.idempotencyKey,
           hash,
@@ -594,17 +625,27 @@ export async function createSaleTx(
           offline ? 'offline' : 'online',
           offline?.syncOperationId ?? null,
           offline?.cashSession.originSessionId ?? sessionId,
+          cardFeeCents,
         ],
       );
 
+      let baseSoFar = 0;
+      let feeAllocated = 0;
       for (const [position, item] of input.items.entries()) {
         const v = byId.get(item.variantId)!;
+        const baseCents = lineTotalCents(item);
+        baseSoFar += baseCents;
+        const feeThroughItem = cardFeeCents
+          ? Number((BigInt(baseSoFar) * BigInt(cardFeeCents)) / BigInt(totals.totalCents))
+          : 0;
+        const itemFeeCents = feeThroughItem - feeAllocated;
+        feeAllocated = feeThroughItem;
         const row = await one<{ id: string }>(
           tx,
           `insert into sale_items
              (sale_id, variant_id, position, sku, product_name, size, color, quantity,
-              unit_price_cents, unit_cost_cents, discount_cents, line_total_cents)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id`,
+              unit_price_cents, unit_cost_cents, discount_cents, line_total_cents, card_fee_cents)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
           [
             sale.id,
             v.id,
@@ -617,7 +658,8 @@ export async function createSaleTx(
             item.unitPriceCents,
             v.cost_cents,
             item.discountCents,
-            lineTotalCents(item),
+            baseCents + itemFeeCents,
+            itemFeeCents,
           ],
         );
         await tx.query(
@@ -636,7 +678,7 @@ export async function createSaleTx(
         );
       }
 
-      for (const payment of input.payments) {
+      for (const payment of chargedPayments) {
         await tx.query(
           `insert into payments (sale_id, kind, method, amount_cents, created_by, cash_session_id, created_at,
                                  regularization, origin_cash_session_id)
@@ -661,9 +703,10 @@ export async function createSaleTx(
         entityId: sale.id,
         payload: {
           number: Number(sale.number),
-          totalCents: totals.totalCents,
+          totalCents: chargedTotal,
+          cardFeeCents,
           discountCents: totals.discountCents,
-          paidCents,
+          paidCents: paidCents + cardFeeCents,
           balanceCents,
           customerId: input.customerId ?? null,
           origin: offline ? 'offline' : 'online',

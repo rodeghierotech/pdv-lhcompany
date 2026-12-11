@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import type { DiscountLimitDTO } from '@pdv/shared';
+import type { CardFeeRates, DiscountLimitDTO } from '@pdv/shared';
 import { ErrorNotice, PageHeader } from '@/components/shared';
 import { LoadingSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -105,6 +105,7 @@ export function SettingsPage() {
   return (
     <>
       <PageHeader title="Configurações" />
+      <CardFeeSettings />
       <Card className="max-w-xl">
         <CardHeader>
           <CardTitle>Desconto máximo por perfil</CardTitle>
@@ -121,5 +122,103 @@ export function SettingsPage() {
         </CardContent>
       </Card>
     </>
+  );
+}
+
+function parseFee(value: string): number | null | undefined {
+  const text = value.trim();
+  if (text === '') return null;
+  if (!/^\d{1,3}([,.]\d{1,2})?$/.test(text)) return undefined;
+  const percent = Number(text.replace(',', '.'));
+  return percent <= 100 ? Math.round(percent * 100) : undefined;
+}
+
+function CardFeeSettings() {
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: ['card-fees'],
+    queryFn: () => api<{ rates: CardFeeRates }>('/settings/card-fees'),
+  });
+  const current = query.data?.rates;
+  const [draft, setDraft] = useState<{ debit: string; credit: string } | null>(null);
+  const rateText = (bp: number | null | undefined) =>
+    bp == null ? '' : String(bp / 100).replace('.', ',');
+  const value = draft ?? { debit: rateText(current?.debitBp), credit: rateText(current?.creditBp) };
+  const debitBp = parseFee(value.debit);
+  const creditBp = parseFee(value.credit);
+  const valid = debitBp !== undefined && creditBp !== undefined;
+  const changed = debitBp !== current?.debitBp || creditBp !== current?.creditBp;
+  const save = useMutation({
+    mutationFn: (rates: CardFeeRates) =>
+      api<{ rates: CardFeeRates }>('/settings/card-fees', { method: 'PUT', body: rates }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(['card-fees'], data);
+      void queryClient.invalidateQueries({ queryKey: ['card-fees'] });
+      setDraft(null);
+      toast.success('Taxas de cartão salvas');
+    },
+  });
+  return (
+    <Card className="mb-4 max-w-xl">
+      <CardHeader>
+        <CardTitle>Taxas de cartão</CardTitle>
+        <p className="text-sm text-muted-foreground">
+          A taxa é acrescentada à parte da venda paga no cartão. Deixe o campo em branco para não
+          cobrar.
+        </p>
+      </CardHeader>
+      <CardContent>
+        <ErrorNotice error={query.error} />
+        {query.isLoading && <LoadingSkeleton label="Carregando taxas de cartão" />}
+        {current && (
+          <form
+            className="space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (valid && changed && !save.isPending) save.mutate({ debitBp, creditBp });
+            }}
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field
+                label="Débito (%)"
+                htmlFor="fee-debit"
+                error={
+                  debitBp === undefined
+                    ? 'Use um valor de 0 a 100 com até duas casas decimais'
+                    : undefined
+                }
+              >
+                <Input
+                  id="fee-debit"
+                  inputMode="decimal"
+                  value={value.debit}
+                  onChange={(event) => setDraft({ ...value, debit: event.target.value })}
+                />
+              </Field>
+              <Field
+                label="Crédito (%)"
+                htmlFor="fee-credit"
+                error={
+                  creditBp === undefined
+                    ? 'Use um valor de 0 a 100 com até duas casas decimais'
+                    : undefined
+                }
+              >
+                <Input
+                  id="fee-credit"
+                  inputMode="decimal"
+                  value={value.credit}
+                  onChange={(event) => setDraft({ ...value, credit: event.target.value })}
+                />
+              </Field>
+            </div>
+            <ErrorNotice error={save.error} />
+            <Button type="submit" disabled={!valid || !changed || save.isPending}>
+              Salvar taxas
+            </Button>
+          </form>
+        )}
+      </CardContent>
+    </Card>
   );
 }

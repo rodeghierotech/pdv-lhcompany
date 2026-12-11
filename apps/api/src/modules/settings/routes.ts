@@ -1,13 +1,36 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { discountLimitUpdateSchema, ROLES } from '@pdv/shared';
+import { cardFeeRatesSchema, discountLimitUpdateSchema, ROLES } from '@pdv/shared';
 import { parse } from '../../shared/validate.js';
-import { listDiscountLimits, updateDiscountLimit } from './service.js';
+import {
+  getCardFeeRates,
+  listDiscountLimits,
+  updateCardFeeRates,
+  updateDiscountLimit,
+} from './service.js';
 import type pg from 'pg';
 
 const roleParams = z.object({ role: z.enum(ROLES) });
 
 export const settingsRoutes: FastifyPluginAsync<{ pool: pg.Pool }> = async (app, { pool }) => {
+  app.get(
+    '/settings/card-fees',
+    { preHandler: app.requirePermission('sale:create') },
+    async () => ({
+      rates: await getCardFeeRates(pool),
+    }),
+  );
+  app.put(
+    '/settings/card-fees',
+    { preHandler: app.requirePermission('settings:manage') },
+    async (request) => ({
+      rates: await updateCardFeeRates(
+        pool,
+        parse(cardFeeRatesSchema, request.body),
+        request.actor.id,
+      ),
+    }),
+  );
   // Quem vende precisa conhecer os limites para exibir/validar descontos na tela.
   app.get(
     '/settings/discount-limits',

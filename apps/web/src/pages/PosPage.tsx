@@ -4,13 +4,16 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
+  cardFeePayments,
   formatBRL,
+  NO_CARD_FEES,
   PAYMENT_METHOD_LABEL,
   PAYMENT_METHODS,
   parseBRLToCents,
   percentToCents,
 } from '@pdv/shared';
 import type {
+  CardFeeRates,
   CustomerDTO,
   DiscountLimitDTO,
   PaymentMethod,
@@ -30,6 +33,7 @@ import { SyncBadge } from '@/components/SyncBadge';
 import { notifyQueueChanged, subscribeQueue, useOffline } from '@/hooks/useOffline';
 import { api, ApiError } from '@/lib/api';
 import type { LocalOperation } from '@/lib/offline/db';
+import { refreshGrant } from '@/lib/offline/sync';
 import {
   enqueueSale,
   getOperation,
@@ -223,10 +227,16 @@ export function PosPage() {
   const { online, grantValid } = useOffline();
   const [localCashId, setLocalCashId] = useState<string | null>(null);
   const [localLimitBp, setLocalLimitBp] = useState<number | null>(null);
+  const [offlineCardFees, setOfflineCardFees] = useState<CardFeeRates>(NO_CARD_FEES);
   useEffect(() => {
     void loadCatalogMeta().then((m) => setLocalLimitBp(m?.discountLimitBp ?? null));
     void loadCashSession().then((c) =>
       setLocalCashId(c && c.userId === user?.id ? c.sessionId : null),
+    );
+    void loadGrant().then((grant) =>
+      setOfflineCardFees(
+        grant?.userId === user?.id ? (grant?.cardFeeRates ?? NO_CARD_FEES) : NO_CARD_FEES,
+      ),
     );
   }, [online, cash.data, user?.id]);
   // Mantém o estado de sincronização da última venda offline atualizado na tela.
@@ -251,6 +261,28 @@ export function PosPage() {
   const maxDiscountBp =
     limits.data?.items.find((l) => l.role === user?.role)?.maxDiscountBp ?? localLimitBp ?? 0;
 
+  const cardFees = useQuery({
+    queryKey: ['card-fees'],
+    queryFn: () => api<{ rates: CardFeeRates }>('/settings/card-fees'),
+    enabled: online,
+  });
+  const rates = online ? (cardFees.data?.rates ?? NO_CARD_FEES) : offlineCardFees;
+  useEffect(() => {
+    if (!online || !user || !cardFees.data) return;
+    const configured = cardFees.data.rates;
+    void loadGrant()
+      .then((grant) => {
+        if (!grantIsValid(grant, user.id)) return;
+        const saved = grant.cardFeeRates ?? NO_CARD_FEES;
+        if (saved.debitBp !== configured.debitBp || saved.creditBp !== configured.creditBp) {
+          return refreshGrant(user.id);
+        }
+      })
+      .catch(() => {
+        // A autorização anterior continua válida para vendas que correspondam às taxas assinadas.
+      });
+  }, [online, user, cardFees.data]);
+
   const results = useQuery({
     queryKey: ['pos-search', q],
     queryFn: async () => ({ items: await searchVariants(q) }),
@@ -265,6 +297,16 @@ export function PosPage() {
   }));
   const rowsValid = parsedRows.every((p) => p.cents !== null && p.cents > 0);
   const paidCents = parsedRows.reduce((sum, p) => sum + (p.cents ?? 0), 0);
+  const hasCardPayment = rows.some((row) => row.method === 'debito' || row.method === 'credito');
+  const chargedPayments = cardFeePayments(
+    parsedRows.map(({ row, cents }) => ({
+      method: row.method,
+      amountCents: cents ?? 0,
+    })),
+    rates,
+  );
+  const cardFeeCents = chargedPayments.reduce((sum, payment) => sum + payment.feeCents, 0);
+  const chargedTotal = totals.totalCents + cardFeeCents;
   const remainingCents = totals.totalCents - paidCents;
   const overpaid = paidCents > totals.totalCents;
   const needsCustomer = lines.length > 0 && remainingCents > 0;
@@ -292,11 +334,13 @@ export function PosPage() {
               ? discountError
               : !rowsValid
                 ? 'Informe valores de pagamento válidos'
-                : overpaid
-                  ? 'Pagamentos maiores que o total'
-                  : needsCustomer && !customer
-                    ? 'Informe o cliente para fiado/parcial'
-                    : null;
+                : online && hasCardPayment && !cardFees.data
+                  ? 'Aguarde a consulta das taxas de cartão'
+                  : overpaid
+                    ? 'Pagamentos maiores que o total'
+                    : needsCustomer && !customer
+                      ? 'Informe o cliente para fiado/parcial'
+                      : null;
 
   // ----- ações -----
   const addVariant = useCallback((v: SellableVariantDTO) => {
@@ -347,12 +391,26 @@ export function PosPage() {
           discountCents: l.discountCents,
         })),
         payments: parsedRows.map((p) => ({ method: p.row.method, amountCents: p.cents! })),
+        ...(hasCardPayment
+          ? { expectedCardFeeCents: cardFeeCents, expectedCardFeeRates: rates }
+          : {}),
       };
       // Venda offline: grava na fila local (nunca é apresentada como confirmada).
       const queueOffline = async () => {
         const grant = await loadGrant();
         if (!user || !grantIsValid(grant, user.id)) {
           throw new ApiError(0, 'GRANT_EXPIRED', 'Autorização offline expirada. Reconecte-se.');
+        }
+        if (
+          cardFeePayments(payload.payments, grant.cardFeeRates ?? NO_CARD_FEES).some(
+            (payment, index) => payment.feeCents !== chargedPayments[index]?.feeCents,
+          )
+        ) {
+          throw new ApiError(
+            0,
+            'CARD_FEE_OFFLINE_MISMATCH',
+            'Reconecte-se para confirmar as taxas de cartão desta venda.',
+          );
         }
         const cashRef = await loadCashSession();
         if (!cashRef || cashRef.userId !== user.id) {
@@ -422,6 +480,9 @@ export function PosPage() {
       }
     },
     onError: (err) => {
+      if (err instanceof ApiError && err.code === 'CARD_FEE_CHANGED') {
+        void queryClient.invalidateQueries({ queryKey: ['card-fees'] });
+      }
       if (err instanceof ApiError && err.code === 'PRICE_CHANGED' && Array.isArray(err.details)) {
         dispatch({
           type: 'refreshPrices',
@@ -824,10 +885,16 @@ export function PosPage() {
                     </dd>
                   </div>
                 )}
+                {cardFeeCents > 0 && (
+                  <div className="flex justify-between">
+                    <dt>Taxa de cartão</dt>
+                    <dd>{formatBRL(cardFeeCents)}</dd>
+                  </div>
+                )}
                 <div className="flex justify-between border-t pt-2 text-lg font-semibold">
                   <dt>Total</dt>
                   <dd className="tabular-nums" data-testid="total">
-                    {formatBRL(totals.totalCents)}
+                    {formatBRL(chargedTotal)}
                   </dd>
                 </div>
               </dl>
@@ -912,6 +979,12 @@ export function PosPage() {
                           <Trash2 />
                         </Button>
                       </div>
+                      {(chargedPayments[i]?.feeCents ?? 0) > 0 && (
+                        <p className="text-right text-xs text-muted-foreground">
+                          Taxa {formatBRL(chargedPayments[i]!.feeCents)} · Cobrar{' '}
+                          {formatBRL(chargedPayments[i]!.amountCents)}
+                        </p>
+                      )}
                       {r.method === 'dinheiro' && (
                         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                           <label htmlFor={`tendered-${r.id}`}>Recebido do cliente</label>
@@ -955,7 +1028,8 @@ export function PosPage() {
 
               <div className="flex items-center justify-between rounded-md bg-muted px-3 py-2 text-sm">
                 <span>
-                  Pago <strong className="tabular-nums">{formatBRL(paidCents)}</strong>
+                  Pago{' '}
+                  <strong className="tabular-nums">{formatBRL(paidCents + cardFeeCents)}</strong>
                 </span>
                 <span
                   className={
@@ -1072,9 +1146,15 @@ export function PosPage() {
                   </div>
                 </>
               )}
+              {cardFeeCents > 0 && (
+                <div className="flex justify-between gap-2">
+                  <dt>Taxa de cartão</dt>
+                  <dd>{formatBRL(cardFeeCents)}</dd>
+                </div>
+              )}
               <div className="flex items-baseline justify-between gap-2 font-semibold">
                 <dt>Total</dt>
-                <dd className="text-lg tabular-nums">{formatBRL(totals.totalCents)}</dd>
+                <dd className="text-lg tabular-nums">{formatBRL(chargedTotal)}</dd>
               </div>
             </dl>
           </CardContent>

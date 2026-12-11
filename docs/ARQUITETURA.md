@@ -133,6 +133,12 @@ O relatório do Painel lê pedidos sincronizados em `online_orders` e `online_or
 
 ## 8. Decisões (ADR resumido)
 
+### Acréscimo nas vendas com cartão (migration 016)
+
+O administrador configura débito e crédito em pontos-base. Campo vazio equivale a zero. A API recalcula o acréscimo somente sobre as parcelas pagas por cartão no fechamento da venda, agrupando o arredondamento por modalidade. O saldo fiado continua calculado sobre o valor dos itens que ficou sem pagamento. As vendas anteriores têm acréscimo zero.
+
+A venda grava o acréscimo imutável e o distribui proporcionalmente entre as linhas em centavos. A devolução de cada linha inclui sua parte, e o cancelamento estorna os pagamentos efetivamente registrados. A autorização offline assina as taxas vigentes na emissão. A sincronização preserva essa referência, inclusive em aprovações posteriores, e recusa divergência entre a prévia e o cálculo autorizado.
+
 ### Despesas mensais e meios de pagamento (migration 015)
 
 As despesas mensais têm valor em centavos, dia de vencimento e mês inicial. A API calcula o vencimento do período a partir do mês de cadastro no fuso da loja, ajustando para o último dia quando necessário. Uma competência pendente não gera lançamento. A confirmação manual cria um movimento auditável no caixa aberto do operador. O banco protege contra duplicidade por competência e só permite substituir um pagamento depois de seu estorno, mantendo todos os fatos.

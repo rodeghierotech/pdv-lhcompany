@@ -32,6 +32,8 @@ Button, Input, Label, Badge, Card, Table, Dialog, Toaster (sonner). Novos compon
 
 ## Padrões de interface
 
+- Em **Configurações → Taxas de cartão**, débito e crédito têm campos de percentual independentes. No caixa, o valor editável de cada pagamento é a parcela antes do acréscimo. A tela mostra quanto cobrar no cartão, a taxa somada e o total antes da confirmação.
+
 - No caixa, **Despesas mensais** mostra a competência, vencimento, valor e situação. Para registrar uma pendência, o operador escolhe a forma de pagamento e confirma. O mesmo seletor aparece no diálogo de despesa avulsa.
 
 - Nos formulários de cliente, a data de nascimento é opcional. No cadastro completo, o rótulo **CPF/CNPJ (opcional)** indica que o nome basta. A ficha exibe o aniversário quando preenchido.

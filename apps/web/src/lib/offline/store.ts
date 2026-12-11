@@ -175,7 +175,7 @@ export async function enqueueSale(input: EnqueueSaleInput): Promise<LocalOperati
     state: 'local',
     attempts: 0,
     summary: {
-      totalCents: totals.totalCents,
+      totalCents: totals.totalCents + (input.payload.expectedCardFeeCents ?? 0),
       itemCount: input.payload.items.reduce((s, i) => s + i.quantity, 0),
       label: input.label,
     },

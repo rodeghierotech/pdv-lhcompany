@@ -1,3 +1,5 @@
+import type { CardFeeRates } from './schemas.js';
+
 /**
  * Regras puras de cálculo de vendas (sem I/O). Usadas pela API como fonte de verdade e pela UI
  * apenas para PRÉVIA — o servidor sempre recalcula e valida.
@@ -66,6 +68,24 @@ export function isDiscountWithinLimit(
 /** Converte percentual (em pontos-base, 1000 = 10%) em centavos sobre um valor bruto, arredondando. */
 export function percentToCents(grossCents: number, basisPoints: number): number {
   return Math.round((grossCents * basisPoints) / 10_000);
+}
+
+export const NO_CARD_FEES: CardFeeRates = { debitBp: null, creditBp: null };
+
+/** Distribui arredondamentos sem cobrar diferente se um pagamento for dividido na mesma forma. */
+export function cardFeePayments(
+  payments: readonly { method: PaymentMethod; amountCents: number }[],
+  rates: CardFeeRates,
+) {
+  const totals: Record<'debito' | 'credito', number> = { debito: 0, credito: 0 };
+  return payments.map(({ method, amountCents }) => {
+    if (method !== 'debito' && method !== 'credito') return { method, amountCents, feeCents: 0 };
+    const bp = (method === 'debito' ? rates.debitBp : rates.creditBp) ?? 0;
+    const previous = totals[method];
+    totals[method] += amountCents;
+    const feeCents = percentToCents(totals[method], bp) - percentToCents(previous, bp);
+    return { method, amountCents: amountCents + feeCents, feeCents };
+  });
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { CatalogSnapshotDTO, SyncResultDTO } from '@pdv/shared';
+import type { CardFeeRates, CatalogSnapshotDTO, SyncResultDTO } from '@pdv/shared';
 import { api, ApiError } from '@/lib/api';
 import { getDb } from './db';
 import type { LocalOperation } from './db';
@@ -173,15 +173,18 @@ export function syncNow(): Promise<SyncSummary> {
 /** Emite uma nova autorização (8 h). Só é possível online; nunca renovada localmente. */
 export async function refreshGrant(userId: string): Promise<void> {
   const deviceId = await getDeviceId();
-  const res = await api<{ grant: string; issuedAt: string; expiresAt: string }>(
-    '/auth/offline-grant',
-    { method: 'POST', body: { deviceId } },
-  );
+  const res = await api<{
+    grant: string;
+    issuedAt: string;
+    expiresAt: string;
+    cardFeeRates?: CardFeeRates;
+  }>('/auth/offline-grant', { method: 'POST', body: { deviceId } });
   await saveGrant({
     grant: res.grant,
     userId,
     issuedAt: new Date(res.issuedAt).getTime(),
     expiresAt: new Date(res.expiresAt).getTime(),
+    cardFeeRates: res.cardFeeRates,
   });
 }
 
