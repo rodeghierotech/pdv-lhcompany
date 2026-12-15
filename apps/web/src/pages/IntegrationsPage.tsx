@@ -389,9 +389,42 @@ function Products() {
   });
   const importCat = useMutation({
     mutationFn: () =>
-      api<{ variants: number }>('/integrations/nuvemshop/catalog/import', { method: 'POST' }),
+      api<{
+        productsCreated: number;
+        variantsCreated: number;
+        variantsLinked: number;
+        alreadyLinked: number;
+        skippedVariants: number;
+        skipped: Record<string, number>;
+        untrackedStock: number;
+        generatedBarcodes: number;
+      }>('/integrations/nuvemshop/catalog/import', { method: 'POST', timeoutMs: 60_000 }),
     onSuccess: (r) => {
-      toast.success(`${r.variants} variante(s) lidas da loja (somente leitura)`);
+      const skipLabels: Record<string, string> = {
+        sku_missing: 'sem SKU',
+        sku_invalid: 'SKU inválido',
+        sku_duplicate: 'SKU duplicado',
+        local_variant_inactive: 'variante local inativa',
+        local_variant_already_linked: 'variante local já vinculada a outra variante da loja',
+        product_name_invalid: 'nome inválido',
+        price_unavailable: 'preço indisponível',
+        stock_unavailable: 'estoque inválido',
+        multiple_locations: 'múltiplos locais de estoque',
+      };
+      const skipped = Object.entries(r.skipped)
+        .filter(([, count]) => count > 0)
+        .map(([reason, count]) => `${skipLabels[reason] ?? reason}: ${count}`)
+        .join(', ');
+      toast.success(
+        `Importação concluída: ${r.productsCreated} produto(s), ${r.variantsCreated} variante(s) cadastrada(s), ${r.variantsLinked} vínculo(s) novo(s), ${r.alreadyLinked} já vinculado(s).` +
+          (r.skippedVariants ? ` Ignoradas: ${r.skippedVariants} (${skipped}).` : '') +
+          (r.untrackedStock
+            ? ` ${r.untrackedStock} sem estoque controlado iniciaram em zero.`
+            : '') +
+          (r.generatedBarcodes
+            ? ` ${r.generatedBarcodes} código(s) de barras interno(s) gerado(s).`
+            : ''),
+      );
       invalidate();
     },
     onError: (e) => toast.error(describeApiError(e)),
@@ -435,18 +468,24 @@ function Products() {
             onChange={(e) => setQ(e.target.value)}
           />
           {manage && (
-            <Button
-              variant="outline"
-              disabled={importCat.isPending}
-              onClick={() => importCat.mutate()}
-            >
-              Importar catálogo da loja
-            </Button>
+            <ConfirmAction
+              trigger={
+                <Button variant="outline" disabled={importCat.isPending}>
+                  Importar e cadastrar produtos
+                </Button>
+              }
+              title="Importar catálogo da Nuvemshop"
+              description="Produtos ainda não cadastrados serão criados pelo SKU, com o preço e o estoque atual da loja. O estoque inicial será registrado como movimentação auditada; se a loja não controlar o estoque da variante, ela começará em zero. Produtos existentes serão apenas vinculados, sem alterações. Variantes sem SKU ou com SKU duplicado serão ignoradas."
+              confirmLabel="Importar catálogo"
+              onConfirm={() => importCat.mutateAsync()}
+            />
           )}
         </div>
         <p className="text-xs text-muted-foreground">
-          O vínculo usa os IDs da Nuvemshop; o SKU apenas sugere. Fonte da verdade: estoque = PDV;
-          catálogo e preço = PDV (não são enviados).
+          Cria produtos novos pelo SKU, com preço da loja e estoque inicial auditado; produtos
+          existentes são apenas vinculados, sem alteração. SKUs ausentes ou duplicados são
+          ignorados. O custo inicial fica em R$ 0,00 quando a loja não o informa; depois da
+          importação, o PDV é a fonte do estoque.
         </p>
         {list.error && <ErrorNotice error={list.error} />}
         {list.isLoading && <LoadingSkeleton label="Carregando produtos da integração" />}

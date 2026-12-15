@@ -22,6 +22,8 @@ Interface para atendimento no balcão: densa o suficiente para ser rápida, calm
 
 O monograma fornecido pela LH Company aparece no login, na navegação e nos ícones da PWA. O azul do monograma orienta as ações principais, o foco e as superfícies de destaque. O nome da loja vem de `VITE_STORE_NAME` e as cores são definidas por variáveis CSS.
 
+A demonstração reutiliza as telas de catálogo, PDV, histórico e caixa com SKUs prefixados por `DEMO-`.
+
 Os carregamentos iniciais usam skeletons para cards, listas, tabelas e campos. A animação respeita a preferência por movimento reduzido e o carregamento tem uma mensagem acessível. Dados existentes ficam visíveis durante a atualização em segundo plano. Botões de ação mantêm feedback próprio ao registrar alterações.
 
 Tipografia: sistema (`ui-sans-serif`), números tabulares (`tabular-nums`) em valores e quantidades. Moeda sempre via `formatBRL` (`packages/shared`).
@@ -87,6 +89,8 @@ O estado dos avisos fica visível na seção Conexão, com ação para verificar
 O card de indicadores usa duas, três ou seis colunas conforme a largura disponível. Divisórias separam as métricas, e os números ficam alinhados dentro de cada linha.
 
 Abas: Resumo, Produtos, Pendências, Pedidos online, Fila de estoque, Eventos (`role="tablist"`). Selos: verde = `confirmado pela loja`/processado, âmbar = pendente/enviando, vermelho = falha/conflito, cinza = ignorado/cancelado. Regra: o estoque só aparece como sincronizado quando a fila está vazia **e** há confirmação externa registrada; caso contrário o resumo exibe "Estoque NÃO confirmado". Ações que alteram a loja ou sobrescrevem estoque pedem confirmação.
+
+Em Produtos, “Importar e cadastrar produtos” pede confirmação antes de criar variantes novas pelo SKU e importar o saldo como entrada inicial auditada. Variantes já existentes são vinculadas sem alteração; o resultado informa cadastros, vínculos e itens ignorados com os respectivos motivos. O texto informa que o custo inicial fica em zero quando a loja não o fornece.
 
 ## Acessibilidade
 

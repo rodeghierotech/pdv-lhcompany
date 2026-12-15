@@ -148,7 +148,7 @@ Contratos baseados na documentação oficial (nuvemshop.dev, API versão estáve
 - [x] Migration `006_nuvemshop.sql`: `integration_connections`, `integration_oauth_states`, `external_catalog_cache`, `external_variant_links`, `integration_events`, `online_orders`/`online_order_items`, `integration_issues`, `integration_outbox`; tipos de movimento `pedido_online`/`estorno_pedido_online`; **trigger** `enqueue_nuvemshop_stock` (outbox transacional: o movimento e a fila nascem na mesma transação — única ligação do núcleo com o módulo)
 - [x] Adaptador de API (`client.ts`, porta `NuvemshopApi`): timeout, classificação de erros (auth/rate_limit/transient/permanent/not_found), paginação, leitura de `x-rate-limit-*`
 - [x] Credenciais: OAuth com `state` de uso único (10 min), token cifrado AES-256-GCM (chave `INTEGRATION_ENCRYPTION_KEY` ou derivada do `JWT_SECRET`), nunca exibido nem logado; desconectar apaga o token; `app/uninstalled`/`store/redact` revogam
-- [x] Vínculo produto/variante por **IDs externos** (SKU só sugere), linha de base de estoque lida no vínculo (diferença não é sobrescrita), importação de catálogo somente leitura
+- [x] Importação explícita cadastra variantes novas pelo SKU e importa estoque inicial como movimentação auditada; SKUs existentes são vinculados sem alteração, e SKUs ausentes/duplicados são informados como ignorados. Repetições não duplicam cadastro nem estoque
 - [x] Webhooks: HMAC sobre o corpo cru, resposta rápida, dedupe por hash do corpo enquanto o evento não foi processado, processamento assíncrono com backoff; lojas desconhecidas ignoradas
 - [x] Pedidos: sempre busca o **estado atual** na API (eventos repetidos/fora de ordem/atrasados convergem); snapshot mais antigo descartado; não pago → sem baixa; pago → baixa 1× por item; sem estoque → pendência `sem_estoque` (nada cancelado, saldo nunca negativo); item sem vínculo → `item_nao_mapeado`; cancelado → repõe só o que foi baixado e se `restock_on_cancel`; reembolso após baixa → `reembolso_revisar` (sem estorno automático); pedido editado após baixa → `pedido_editado`; **não cria venda/pagamento físico**
 - [x] Estoque PDV → Nuvemshop: **delta** coalescido por variante (nunca valor absoluto → edição direta na loja é preservada), lease por vínculo, pré-leitura do remoto (reenvio após resposta perdida não aplica duas vezes), backoff `30 s·2ⁿ` (teto 1 h, ±25 %), 8 tentativas, 429 respeita `x-rate-limit-reset`, 401/403 → `autorizacao_invalida` (para o envio; vendas continuam). Venda física offline sincronizada depois gera o mesmo envio
@@ -173,6 +173,8 @@ Contratos baseados na documentação oficial (nuvemshop.dev, API versão estáve
 
 - [x] Skeletons para o carregamento inicial das telas e das seções sob demanda, com navegação persistente e feedback de operações nos botões.
 
+- [x] Seed local de demonstração com catálogo de vestuário, vendas em quatro formas de pagamento e histórico de caixa. O seed exige um banco de demo vazio.
+
 - [ ] Homologar os limites de aquisição de conexão e de consulta adicionados à API e ao worker. Validar fila cheia, consulta lenta e reenvio idempotente após perda da resposta.
 
 Testes obrigatórios (lista da especificação §10), observabilidade, deploy Vercel/Supabase, backups.
@@ -191,6 +193,7 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Ve
 - [x] Data API habilitada no Supabase de teste. As 33 consultas HTTP com chave publicável, sem token de usuário e com `limit=0`, retornaram HTTP 401 e código PostgreSQL `42501`, incluindo a view `sale_summary`.
 - A homologação dispensa Supabase Auth. A restrição de `authenticated` foi verificada no PostgreSQL e o teste HTTP foi executado como `anon`.
 - [x] Restaurar a API na Vercel. O domínio público respondeu HTTP 200 em `GET /health`, HTTP 204 no preflight da PWA e HTTP 401 para credenciais fictícias em `POST /auth/login`.
+- [ ] Mover os projetos da Vercel para um plano que permita uso comercial antes da virada. A equipe atual está no Hobby, conforme consulta em 2026-12-07.
 - [ ] Confirmar o login na PWA com uma conta real de produção.
 - [x] Validar o ciclo agendado com a loja demo da Nuvemshop. O Supabase executou o job e o `pg_net` registrou HTTP 200 do endpoint da API publicada.
 - [ ] Medir p95 de venda, busca e sincronização em homologação.

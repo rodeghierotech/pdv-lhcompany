@@ -106,17 +106,18 @@ O relatório do Painel lê pedidos sincronizados em `online_orders` e `online_or
 
 **Fonte da verdade por campo**
 
-| Dado                                   | Fonte                            | Fluxo                                                                                      |
-| -------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------ |
-| Estoque disponível                     | Ledger local (`stock_movements`) | PDV → loja por **delta**; loja → PDV só por pedido pago ou decisão humana na reconciliação |
-| Catálogo (nome, SKU, variantes)        | PDV                              | Não enviado; catálogo remoto é cópia somente leitura para sugerir vínculos                 |
-| Preço                                  | PDV                              | Não enviado                                                                                |
-| Pedido online (status/pagamento/itens) | Nuvemshop                        | Estado atual buscado na API; PDV só registra e baixa estoque                               |
-| Credenciais                            | Banco (cifradas)                 | Nunca em env/log                                                                           |
+| Dado                                   | Fonte                            | Fluxo                                                                                 |
+| -------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------- |
+| Estoque disponível                     | Ledger local (`stock_movements`) | Importação inicial Nuvemshop só para variantes novas; depois PDV → loja por **delta** |
+| Catálogo (nome, SKU, variantes)        | PDV após importação explícita    | Cria variantes ausentes da loja; SKU existente só vincula, sem sobrescrever dados     |
+| Preço                                  | PDV após importação explícita    | Novos produtos usam o preço da loja; preço local existente não é alterado nem enviado |
+| Pedido online (status/pagamento/itens) | Nuvemshop                        | Estado atual buscado na API; PDV só registra e baixa estoque                          |
+| Credenciais                            | Banco (cifradas)                 | Nunca em env/log                                                                      |
 
 **Fluxos**
 
 - **Webhook:** valida HMAC do corpo cru → grava em `integration_events` (dedupe por hash enquanto pendente) → `200`. O worker busca o estado atual do pedido e aplica `applyOrderSnapshot` (idempotente por item). Varredura periódica por `orders_cursor` cobre eventos perdidos.
+- **Importação de catálogo:** ação explícita de gerente/admin cria apenas variantes sem correspondência exata de SKU, associa os IDs externos e grava o saldo disponível como entrada inicial auditada. O custo fica zero quando não é informado pela loja. Correspondências locais são apenas vinculadas; SKUs ausentes/duplicados e variantes sem preço ou não suportadas são reportadas, sem criar um segundo cadastro.
 - **Outbox:** trigger grava a linha na mesma transação do movimento; worker agrega por variante (um delta), com lease por vínculo, pré-leitura do remoto, backoff, classificação de erros e parada em 401/403. Movimentos de pedido online e chaves `nuvemshop:*` não voltam ao canal.
 - **Reconciliação:** leitura periódica; divergência só vira pendência após 2 leituras iguais sem itens em trânsito; resolução humana relê o remoto.
 - **Conflito de canais:** nunca sobrescreve estoque remoto com valor local antigo (delta, não absoluto). Venda física confirmada nunca é cancelada por pedido online; pedido pago sem saldo vira pendência de atendimento.
@@ -230,6 +231,8 @@ O acabamento visual das telas é centralizado nos componentes compartilhados e n
 ## 10. Verificação operacional antes da produção
 
 - Os skeletons usam os estados de carregamento do TanStack Query e o fallback das rotas carregadas sob demanda, com CSS do Tailwind e sem dependências adicionais. O layout autenticado mantém a navegação durante o carregamento das páginas.
+
+- A demonstração local usa um banco novo `pdv_demo_*`. Após migrations e criação do administrador, execute `pnpm --filter @pdv/api exec tsx src/scripts/seed-demo.ts` com `NODE_ENV=production`. O seed registra catálogo, estoque, vendas e caixa pelas rotas da API.
 
 - Configurar `VITE_API_URL` no build web, `CORS_ORIGINS`, `PUBLIC_API_URL` e `WEB_URL` na API. No projeto da API, configurar a conexão Supavisor em modo transação. Usar uma conexão direta para migrations executadas separadamente. Configurar a chamada do Supabase Cron com segredo compartilhado. Validar OAuth, webhooks e estoque em loja de homologação antes da ativação.
 - O cliente aplica 8 segundos de timeout às chamadas JSON e 60 segundos às exportações. Falhas de transporte, indisponibilidade do gateway e respostas inesperadas do proxy acionam o estado offline. Vendas elegíveis reaproveitam o identificador da operação enviado à API.

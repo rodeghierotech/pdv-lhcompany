@@ -115,7 +115,9 @@ export const nuvemshopRoutes: FastifyPluginAsync<{ deps: NuvemshopDeps }> = asyn
     return { restockOnCancel };
   });
 
-  app.post(`${base}/catalog/import`, manage, async () => importCatalog(deps));
+  app.post(`${base}/catalog/import`, manage, async (request) =>
+    importCatalog(deps, request.actor.id),
+  );
   app.get(`${base}/links`, read, async (request) => {
     const q = parse(
       z.object({

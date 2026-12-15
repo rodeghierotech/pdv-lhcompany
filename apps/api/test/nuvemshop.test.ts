@@ -166,6 +166,7 @@ async function connect(status = 'ativa') {
 beforeEach(async () => {
   fake.calls = [];
   fake.applied = [];
+  fake.variants.clear();
   fake.locations = 1;
   fake.failures = [];
   fake.orders.clear();
@@ -214,10 +215,14 @@ async function linked(localStock = 10, remoteStock: number | null = localStock) 
   const v = await newVariant(localStock);
   const rid = `v${++seq}`;
   fake.addVariant(rid, `p${seq}`, v.sku, remoteStock);
-  await importCatalog(deps);
   const actor = ctx.users.gerente.id;
-  const link = await createLink(deps, actor, { variantId: v.id, externalVariantId: rid });
-  return { v, rid, pid: `p${seq}`, linkId: link.id };
+  await importCatalog(deps, actor);
+  const [link] = await queue(
+    `select id from external_variant_links where provider = 'nuvemshop' and external_variant_id = $1 and status = 'ativo'`,
+    [rid],
+  );
+  if (!link) throw new Error('Importação não criou o vínculo esperado');
+  return { v, rid, pid: `p${seq}`, linkId: link.id as string };
 }
 
 let orderSeq = 1000;
@@ -253,6 +258,111 @@ async function webhook(event: string, id: string, extra: Record<string, unknown>
 const queue = (sql: string, p: unknown[] = []) => ctx.pool.query(sql, p).then((r) => r.rows);
 const issues = async (kind: string) =>
   queue("select * from integration_issues where kind = $1 and status = 'aberto'", [kind]);
+
+describe('importação do catálogo Nuvemshop', () => {
+  it('cadastra variantes novas, vincula SKU existente sem alterar e não duplica o estoque ao repetir', async () => {
+    const existingResponse = await ctx.app.inject({
+      method: 'POST',
+      url: '/products',
+      headers: auth(gerente),
+      payload: {
+        name: 'Produto já cadastrado',
+        idempotencyKey: `import-match-${randomUUID()}`,
+        variants: [{ sku: 'MATCH-1', priceCents: 10000, initialStock: 3 }],
+      },
+    });
+    expect(existingResponse.statusCode).toBe(201);
+    const existing = existingResponse.json().product.variants[0] as V;
+
+    fake.addVariant('remote-match', 'catalog-product', 'MATCH-1', 9);
+    fake.variants.get('remote-match')!.priceCents = 55000;
+    fake.addVariant('remote-new', 'catalog-product', 'NEW-1', 7);
+    fake.variants.get('remote-new')!.priceCents = 34500;
+    fake.addVariant('remote-duplicate-a', 'duplicate-product-a', 'DUP-1', 4);
+    fake.addVariant('remote-duplicate-b', 'duplicate-product-b', 'DUP-1', 5);
+    fake.variants.set('remote-no-sku', {
+      id: 'remote-no-sku',
+      productId: 'missing-sku-product',
+      sku: null,
+      barcode: null,
+      priceCents: 10000,
+      stock: 2,
+      locationCount: 1,
+    });
+
+    const app = await buildApp({ env: env(), pool: ctx.pool, nuvemshop: { makeApi: () => fake } });
+    try {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/integrations/nuvemshop/catalog/import',
+        headers: auth(app.signAccessToken(ctx.users.gerente)),
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).toMatchObject({
+        variants: 5,
+        productsCreated: 1,
+        variantsCreated: 1,
+        variantsLinked: 2,
+        alreadyLinked: 0,
+        skippedVariants: 3,
+        skipped: { sku_missing: 1, sku_duplicate: 2 },
+      });
+
+      expect(await stockOf(existing)).toBe(3);
+      const [unchanged] = await queue(
+        `select v.price_cents as "priceCents", p.name
+         from product_variants v join products p on p.id = v.product_id where v.id = $1`,
+        [existing.id],
+      );
+      expect(unchanged).toEqual({ priceCents: 10000, name: 'Produto já cadastrado' });
+      const [createdRow] = await queue(
+        `select v.id, v.sku, v.price_cents as "priceCents"
+         from product_variants v where v.sku = 'NEW-1'`,
+      );
+      const created = createdRow as V;
+      expect(created.priceCents).toBe(34500);
+      expect(await stockOf(created)).toBe(7);
+      const [movement] = await queue(
+        `select m.type, m.quantity_delta, m.reason, b.unit_cost_cents
+         from stock_movements m join stock_batches b on b.id = m.batch_id
+         where m.variant_id = $1`,
+        [created.id],
+      );
+      expect(movement).toMatchObject({
+        type: 'entrada',
+        quantity_delta: 7,
+        reason: 'Importação inicial Nuvemshop',
+        unit_cost_cents: 0,
+      });
+      expect(
+        await queue(
+          `select external_variant_id from external_variant_links
+           where provider = 'nuvemshop' and status = 'ativo'
+             and external_variant_id in ('remote-match', 'remote-new')`,
+        ),
+      ).toHaveLength(2);
+      expect(
+        await queue(`select id from integration_outbox where variant_id = $1`, [created.id]),
+      ).toHaveLength(0);
+
+      const repeated = await app.inject({
+        method: 'POST',
+        url: '/integrations/nuvemshop/catalog/import',
+        headers: auth(app.signAccessToken(ctx.users.gerente)),
+      });
+      expect(repeated.statusCode, repeated.body).toBe(200);
+      expect(repeated.json()).toMatchObject({
+        productsCreated: 0,
+        variantsCreated: 0,
+        variantsLinked: 0,
+        alreadyLinked: 2,
+      });
+      expect(await stockOf(created)).toBe(7);
+    } finally {
+      await app.close();
+    }
+  });
+});
 
 describe('assinatura e ingestão de webhooks', () => {
   it('valida HMAC-SHA256 do corpo cru', () => {
@@ -886,7 +996,9 @@ describe('falhas de eventos e credenciais', () => {
     expect((await sendOutbox(deps)).skipped).toBe('sem_conexao_ativa');
     expect((await processEvents(deps)).skipped).toBe('sem_conexao_ativa');
     expect((await reconcileStock(deps)).skipped).toBe('sem_conexao_ativa');
-    await expect(importCatalog(deps)).rejects.toMatchObject({ code: 'INTEGRATION_NOT_ACTIVE' });
+    await expect(importCatalog(deps, ctx.users.gerente.id)).rejects.toMatchObject({
+      code: 'INTEGRATION_NOT_ACTIVE',
+    });
     const st = await getStatus(deps);
     expect(st.connection).toBeNull();
   });
@@ -1341,7 +1453,12 @@ describe('revisão técnica: regressões', () => {
     const single = createNuvemshopDeps(ctx.pool, env(STORE), { makeApi: () => fake });
     const v = await newVariant(5);
     fake.addVariant('single-stock', 'ps', v.sku, 5);
-    await importCatalog(single);
+    await ctx.pool.query(
+      `insert into external_catalog_cache
+         (provider, external_product_id, external_variant_id, sku, name, price_cents, stock)
+       values ('nuvemshop', 'ps', 'single-stock', $1, 'Produto single-stock', 10000, 5)`,
+      [v.sku],
+    );
     const linkInput = { variantId: v.id, externalVariantId: 'single-stock' };
     const forbidden = new NuvemshopError('auth', 'autorização recusada (403)', 403);
     fake.fail('listLocations', forbidden);
@@ -1368,7 +1485,7 @@ describe('revisão técnica: regressões', () => {
     expect((await issues('multiplas_locations')).some((i) => i.link_id === a.linkId)).toBe(true);
     const v2 = await newVariant(5);
     fake.addVariant('multi-1', 'pm', v2.sku, 5);
-    await importCatalog(deps);
+    await importCatalog(deps, ctx.users.gerente.id);
     await expect(
       createLink(single, ctx.users.gerente.id, { variantId: v2.id, externalVariantId: 'multi-1' }),
     ).rejects.toMatchObject({ code: 'MULTIPLE_LOCATIONS' });

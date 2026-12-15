@@ -184,6 +184,26 @@ export async function getProduct(db: Db, id: string): Promise<ProductDTO> {
   return productDTO(product, variants.get(id) ?? []);
 }
 
+export async function findVariantBySku(
+  pool: pg.Pool,
+  sku: string,
+): Promise<{ id: string; productId: string; active: boolean } | null> {
+  return maybeOne<{ id: string; productId: string; active: boolean }>(
+    pool,
+    `select v.id, v.product_id as "productId", (v.active and p.active) as active
+     from product_variants v join products p on p.id = v.product_id
+     where lower(v.sku) = lower($1)`,
+    [sku],
+  );
+}
+
+export async function findVariantByBarcode(
+  pool: pg.Pool,
+  barcode: string,
+): Promise<{ id: string } | null> {
+  return maybeOne(pool, 'select id from product_variants where barcode = $1', [barcode]);
+}
+
 export async function listProducts(
   pool: pg.Pool,
   query: ProductListQuery,
@@ -261,6 +281,7 @@ async function insertVariant(
   input: VariantCreateInput,
   actorId: string,
   reservedBarcodes: string[] = [],
+  initialStockReason = 'Estoque inicial',
 ): Promise<string> {
   const barcode = input.barcode ?? (await nextInternalBarcode(tx, reservedBarcodes));
   const variant = await one<{ id: string }>(
@@ -284,23 +305,35 @@ async function insertVariant(
     const batch = await one<{ id: string }>(
       tx,
       `insert into stock_batches (variant_id, quantity, unit_cost_cents, note, created_by)
-       values ($1, $2, $3, 'Estoque inicial', $4) returning id`,
-      [variant.id, input.initialStock, input.costCents, actorId],
+       values ($1, $2, $3, $4, $5) returning id`,
+      [variant.id, input.initialStock, input.costCents, initialStockReason, actorId],
     );
     await tx.query(
       `insert into stock_movements
          (variant_id, type, quantity_delta, reason, batch_id, idempotency_key, actor_id)
-       values ($1, 'entrada', $2, 'Estoque inicial', $3, $4, $5)`,
-      [variant.id, input.initialStock, batch.id, `variant-init:${variant.id}`, actorId],
+       values ($1, 'entrada', $2, $3, $4, $5, $6)`,
+      [
+        variant.id,
+        input.initialStock,
+        initialStockReason,
+        batch.id,
+        `variant-init:${variant.id}`,
+        actorId,
+      ],
     );
   }
   return variant.id;
+}
+
+interface ProductCreationOptions {
+  initialStockReason?: string;
 }
 
 export async function createProduct(
   pool: pg.Pool,
   input: ProductCreateInput,
   actorId: string,
+  options: ProductCreationOptions = {},
 ): Promise<{ product: ProductDTO; created: boolean }> {
   try {
     return await withTransaction(pool, async (tx) => {
@@ -325,7 +358,14 @@ export async function createProduct(
         [input.name, input.description ?? null, input.categoryId ?? null, input.idempotencyKey],
       );
       for (const variant of input.variants) {
-        await insertVariant(tx, product.id, variant, actorId, reservedBarcodes);
+        await insertVariant(
+          tx,
+          product.id,
+          variant,
+          actorId,
+          reservedBarcodes,
+          options.initialStockReason,
+        );
       }
       await recordAudit(tx, {
         actorId,
@@ -421,6 +461,7 @@ export async function addVariant(
   productId: string,
   input: VariantCreateInput,
   actorId: string,
+  options: ProductCreationOptions = {},
 ): Promise<ProductDTO> {
   try {
     return await withTransaction(pool, async (tx) => {
@@ -429,7 +470,14 @@ export async function addVariant(
         productId,
       ]);
       if (!exists) throw errors.notFound('Produto');
-      const variantId = await insertVariant(tx, productId, input, actorId);
+      const variantId = await insertVariant(
+        tx,
+        productId,
+        input,
+        actorId,
+        [],
+        options.initialStockReason,
+      );
       await recordAudit(tx, {
         actorId,
         action: 'variant.create',

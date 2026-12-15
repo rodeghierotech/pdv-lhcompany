@@ -90,6 +90,7 @@ export async function api<T>(
     method?: string;
     body?: unknown;
     query?: Record<string, unknown>;
+    timeoutMs?: number;
     /** false: não envia o JWT nem trata 401 como logout (ex.: sincronização autenticada por grant). */
     auth?: boolean;
   } = {},
@@ -109,7 +110,7 @@ export async function api<T>(
       },
       ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
     },
-    REQUEST_TIMEOUT_MS,
+    options.timeoutMs ?? REQUEST_TIMEOUT_MS,
     readJson,
   );
   if (!res.ok) {
