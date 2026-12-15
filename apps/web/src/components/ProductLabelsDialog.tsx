@@ -82,7 +82,7 @@ export function ProductLabelsDialog({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent
         title={variantId ? 'Imprimir etiqueta' : 'Imprimir etiquetas'}
-        description="Informe as cópias por variante. Na bobina, cada avanço imprime duas etiquetas adesivas de 50 × 30 mm lado a lado."
+        description="Informe as cópias por variante. Na bobina vertical, cada avanço imprime duas etiquetas adesivas de 50 × 30 mm empilhadas."
       >
         <form className="space-y-4" onSubmit={submit}>
           <div className="divide-y rounded-md border">
@@ -145,7 +145,7 @@ export function ProductLabelsDialog({
               }
             >
               <option value="sheet">Folha A4 — até 24 etiquetas por folha</option>
-              <option value="roll">Bobina térmica — adesiva 50 × 30 mm (dupla)</option>
+              <option value="roll">Bobina térmica vertical — 50 × 30 mm (dupla)</option>
             </Select>
           </Field>
           <ErrorNotice error={generate.error} />
