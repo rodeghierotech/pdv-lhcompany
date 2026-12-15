@@ -11,7 +11,11 @@ describe('paginação de etiquetas', () => {
     expect(paginateLabels(labels, 'sheet')).toEqual([labels.slice(0, 24), [24]]);
   });
 
-  it('mantém uma etiqueta por página no modo bobina', () => {
-    expect(paginateLabels(['P', 'P', 'M'], 'roll')).toEqual([['P'], ['P'], ['M']]);
+  it('agrupa duas etiquetas por avanço na bobina', () => {
+    expect(paginateLabels(['P', 'P', 'M'], 'roll')).toEqual([['P', 'P'], ['M']]);
+  });
+
+  it('mantém a bobina sem páginas extras quando fecha um par', () => {
+    expect(paginateLabels(['P', 'M'], 'roll')).toEqual([['P', 'M']]);
   });
 });

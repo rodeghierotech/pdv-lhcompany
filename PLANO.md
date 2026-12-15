@@ -2,7 +2,7 @@
 
 Legenda: ✅ implementado e verificado · 🟡 parcial · ⬜ não iniciado · 🔌 depende de credenciais/serviço externo
 
-> Atualizado a cada fase com o estado **real**. Última atualização: 2026-12-02. Fases 0–3 e 5–8 concluídas, fase 4 parcial, fase 9 testada com Nuvemshop simulada e fase 10 em andamento com homologação local concluída.
+> Atualizado a cada fase com o estado **real**. Última atualização: 2026-12-15. Fases 0–3 e 5–8 concluídas, fase 4 parcial, fase 9 testada com Nuvemshop simulada e fase 10 em andamento com homologação local concluída.
 
 ## Fase 0 — Documentação e fundação ✅
 
@@ -232,7 +232,7 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Ve
 ## Etiquetas de variantes
 
 - [x] Código interno permanente ao cadastrar, geração sob demanda para variantes sem código e impressão avulsa ou em lote.
-- [x] Impressão agrupada em folha A4, com opção de uma etiqueta por página para bobina térmica.
+- [x] Impressão agrupada em folha A4 ou em pares de etiquetas adesivas de 50 × 30 mm na bobina térmica (duas por avanço, mídia de 100 × 30 mm).
 - [ ] Validar leitura e tamanho da etiqueta na impressora térmica que a loja escolher.
 
 ## Manutenção do catálogo

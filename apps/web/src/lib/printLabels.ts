@@ -11,9 +11,12 @@ export type LabelLayout = 'sheet' | 'roll';
 
 const sheetColumns = 3;
 const sheetRows = 8;
+const rollColumns = 2;
+const rollLabelWidthMm = 50;
+const rollLabelHeightMm = 30;
 
 export function paginateLabels<T>(labels: T[], layout: LabelLayout): T[][] {
-  const perPage = layout === 'sheet' ? sheetColumns * sheetRows : 1;
+  const perPage = layout === 'sheet' ? sheetColumns * sheetRows : rollColumns;
   const pages: T[][] = [];
   for (let start = 0; start < labels.length; start += perPage) {
     pages.push(labels.slice(start, start + perPage));
@@ -24,12 +27,16 @@ export function paginateLabels<T>(labels: T[], layout: LabelLayout): T[][] {
 const documentTemplate = (layout: LabelLayout) => `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>Etiquetas de produtos</title>
 <style>
-  @page { ${layout === 'sheet' ? 'size: A4 portrait; margin: 8mm;' : 'margin: 0;'} }
+  @page { ${layout === 'sheet' ? 'size: A4 portrait; margin: 8mm;' : `size: ${rollColumns * rollLabelWidthMm}mm ${rollLabelHeightMm}mm; margin: 0;`} }
   body { margin: 0; font: 9pt Arial, sans-serif; color: #000; }
   section { break-inside: avoid; }
   section + section { break-before: page; }
   .sheet { display: grid; grid-template-columns: repeat(${sheetColumns}, 60mm);
     grid-auto-rows: 30mm; gap: 2mm; }
+  .roll { display: grid; width: ${rollColumns * rollLabelWidthMm}mm;
+    height: ${rollLabelHeightMm}mm; grid-template-columns: repeat(${rollColumns}, ${rollLabelWidthMm}mm);
+    grid-template-rows: ${rollLabelHeightMm}mm; }
+  .roll article { height: 100%; }
   article { box-sizing: border-box; width: 100%; padding: 2mm;
     text-align: center; break-inside: avoid; }
   strong, .detail { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

@@ -266,7 +266,7 @@ function LotLabelsDialog({ items }: { items: StockLotDTO[] }) {
             onChange={(event) => setLayout(event.target.value === 'roll' ? 'roll' : 'sheet')}
           >
             <option value="sheet">Folha A4</option>
-            <option value="roll">Bobina térmica</option>
+            <option value="roll">Bobina térmica — adesiva 50 × 30 mm (dupla)</option>
           </Select>
         </Field>
         <Button type="submit" disabled={!valid}>
