@@ -70,7 +70,15 @@ export function ProductLabelsDialog({
     printLabels(
       rows.flatMap(({ variant, printable, count, detail }) =>
         printable && variant.barcode && Number(count) > 0
-          ? [{ product: product.name, detail, barcode: variant.barcode, copies: Number(count) }]
+          ? [
+              {
+                product: product.name,
+                detail,
+                priceCents: variant.priceCents,
+                barcode: variant.barcode,
+                copies: Number(count),
+              },
+            ]
           : [],
       ),
       layout,
@@ -82,7 +90,7 @@ export function ProductLabelsDialog({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent
         title={variantId ? 'Imprimir etiqueta' : 'Imprimir etiquetas'}
-        description="Informe as cópias por variante. Na bobina vertical, cada avanço imprime duas etiquetas adesivas de 50 × 30 mm empilhadas."
+        description="As etiquetas incluem o preço atual de venda. Na bobina vertical, cada avanço imprime uma etiqueta de 50 × 30 mm."
       >
         <form className="space-y-4" onSubmit={submit}>
           <div className="divide-y rounded-md border">
@@ -145,7 +153,7 @@ export function ProductLabelsDialog({
               }
             >
               <option value="sheet">Folha A4 — até 24 etiquetas por folha</option>
-              <option value="roll">Bobina térmica vertical — 50 × 30 mm (dupla)</option>
+              <option value="roll">Bobina térmica vertical — 50 × 30 mm (1 por avanço)</option>
             </Select>
           </Field>
           <ErrorNotice error={generate.error} />

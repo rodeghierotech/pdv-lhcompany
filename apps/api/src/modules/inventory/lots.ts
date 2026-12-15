@@ -28,7 +28,8 @@ export async function listLots(db: Db, query: StockLotQuery) {
   >(
     db,
     `select b.id, b.lot_code as code, s.balance, b.delivery_id as "deliveryId",
-      p.id as "productId", p.name as "productName", v.id as "variantId", v.sku, v.color, v.size,
+      p.id as "productId", p.name as "productName", v.id as "variantId", v.sku,
+      v.price_cents as "priceCents", v.color, v.size,
       b.received_at as "receivedAt", greatest(coalesce(b.opening_balance, b.quantity), 0) as "receivedQuantity",
       b.unit_cost_cents as "unitCostCents", b.freight_cents as "freightCents", b.note,
       greatest(coalesce(b.opening_balance, b.quantity), 0)::bigint * b.unit_cost_cents + b.freight_cents as "totalCostCents"

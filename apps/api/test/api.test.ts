@@ -165,11 +165,13 @@ describe('entregas e lotes de estoque', () => {
     const lots = await inject('GET', `/stock/lots?productId=${a.productId}`, gerente);
     const items = lots.json().items as Array<{
       variantId: string;
+      priceCents: number;
       freightCents: number;
       code: string;
       balance: number;
     }>;
     expect(items).toHaveLength(2);
+    expect(items.map((line) => line.priceCents)).toEqual([100, 100]);
     expect(items.reduce((sum, line) => sum + line.freightCents, 0)).toBe(2);
     expect(items.map((line) => line.balance).sort()).toEqual([1, 2]);
     expect(new Set(items.map((line) => line.code)).size).toBe(2);

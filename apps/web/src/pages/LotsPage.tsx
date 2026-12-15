@@ -222,6 +222,7 @@ function LotLabelsDialog({ items }: { items: StockLotDTO[] }) {
   const jobs = items.map((lot) => ({
     product: lot.productName,
     detail: [lot.color, lot.size, `Lote ${lot.code}`].filter(Boolean).join(' · '),
+    priceCents: lot.priceCents,
     barcode: lot.code,
     copies: Number(counts[lot.id] ?? '1'),
   }));
@@ -266,7 +267,7 @@ function LotLabelsDialog({ items }: { items: StockLotDTO[] }) {
             onChange={(event) => setLayout(event.target.value === 'roll' ? 'roll' : 'sheet')}
           >
             <option value="sheet">Folha A4</option>
-            <option value="roll">Bobina térmica vertical — 50 × 30 mm (dupla)</option>
+            <option value="roll">Bobina térmica vertical — 50 × 30 mm (1 por avanço)</option>
           </Select>
         </Field>
         <Button type="submit" disabled={!valid}>

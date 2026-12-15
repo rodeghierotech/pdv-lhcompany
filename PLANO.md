@@ -232,7 +232,8 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Ve
 ## Etiquetas de variantes
 
 - [x] Código interno permanente ao cadastrar, geração sob demanda para variantes sem código e impressão avulsa ou em lote.
-- [x] Impressão agrupada em folha A4 ou em pares verticais de etiquetas adesivas de 50 × 30 mm na bobina térmica (duas por avanço, mídia de 50 × 60 mm).
+- [x] Impressão agrupada em folha A4 ou uma etiqueta adesiva de 50 × 30 mm por avanço na bobina térmica vertical, com margem externa zero e recuo interno uniforme de 1 mm.
+- [x] Preço atual de venda em destaque nas etiquetas de variantes e de lotes.
 - [ ] Validar leitura e tamanho da etiqueta na impressora térmica que a loja escolher.
 
 ## Manutenção do catálogo

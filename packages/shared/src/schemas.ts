@@ -191,6 +191,7 @@ export interface StockLotDTO extends StockLotChoice {
   productName: string;
   variantId: string;
   sku: string;
+  priceCents: number;
   color: string | null;
   size: string | null;
   receivedAt: string;

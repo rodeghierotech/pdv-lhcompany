@@ -1,8 +1,10 @@
+import { formatBRL } from '@pdv/shared';
 import { encodeBarcode } from './barcode';
 
 export interface LabelJob {
   product: string;
   detail: string;
+  priceCents: number;
   barcode: string;
   copies: number;
 }
@@ -11,9 +13,10 @@ export type LabelLayout = 'sheet' | 'roll';
 
 const sheetColumns = 3;
 const sheetRows = 8;
-const rollRows = 2;
+const rollRows = 1;
 const rollLabelWidthMm = 50;
 const rollLabelHeightMm = 30;
+const rollInsetMm = 1;
 
 export function paginateLabels<T>(labels: T[], layout: LabelLayout): T[][] {
   const perPage = layout === 'sheet' ? sheetColumns * sheetRows : rollRows;
@@ -36,12 +39,13 @@ const documentTemplate = (layout: LabelLayout) => `<!doctype html>
   .roll { display: grid; width: ${rollLabelWidthMm}mm;
     height: ${rollRows * rollLabelHeightMm}mm; grid-template-columns: ${rollLabelWidthMm}mm;
     grid-template-rows: repeat(${rollRows}, ${rollLabelHeightMm}mm); }
-  .roll article { height: 100%; }
-  article { box-sizing: border-box; width: 100%; padding: 2mm;
+  .roll article { height: 100%; padding: ${rollInsetMm}mm; }
+  article { box-sizing: border-box; width: 100%; padding: 1.5mm;
     text-align: center; break-inside: avoid; }
   strong, .detail { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .price { display: block; margin-top: 0.5mm; font-size: 11pt; font-weight: 700; line-height: 1; }
   svg { display: block; width: 100%; max-width: var(--barcode-width);
-    height: 10mm; margin: 1mm auto 0; }
+    height: 8mm; margin: 0.5mm auto 0; }
   code { font-size: 8pt; overflow-wrap: anywhere; }
 </style></head><body></body></html>`;
 
@@ -66,7 +70,7 @@ export function printLabels(jobs: LabelJob[], layout: LabelLayout, onError: () =
     }
 
     const labels: Node[] = [];
-    for (const { product, detail, barcode, copies } of jobs) {
+    for (const { product, detail, priceCents, barcode, copies } of jobs) {
       const encoding = encodeBarcode(barcode);
       if (!encoding) {
         frame.remove();
@@ -79,6 +83,9 @@ export function printLabels(jobs: LabelJob[], layout: LabelLayout, onError: () =
       const meta = doc.createElement('span');
       meta.className = 'detail';
       meta.textContent = detail;
+      const price = doc.createElement('strong');
+      price.className = 'price';
+      price.textContent = formatBRL(priceCents);
       const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.setAttribute('viewBox', `0 0 ${encoding.width} 1`);
       svg.setAttribute('preserveAspectRatio', 'none');
@@ -91,7 +98,7 @@ export function printLabels(jobs: LabelJob[], layout: LabelLayout, onError: () =
       svg.append(bars);
       const text = doc.createElement('code');
       text.textContent = barcode;
-      article.append(title, meta, svg, text);
+      article.append(title, meta, price, svg, text);
       for (let copy = 0; copy < copies; copy++) labels.push(article.cloneNode(true));
     }
 
