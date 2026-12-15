@@ -90,7 +90,7 @@ export function ProductLabelsDialog({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent
         title={variantId ? 'Imprimir etiqueta' : 'Imprimir etiquetas'}
-        description="As etiquetas incluem o preço atual de venda. Na bobina vertical, cada avanço imprime uma etiqueta de 50 × 30 mm."
+        description="As etiquetas incluem o preço atual de venda. Na bobina horizontal, cada avanço imprime duas etiquetas de 50 × 30 mm lado a lado."
       >
         <form className="space-y-4" onSubmit={submit}>
           <div className="divide-y rounded-md border">
@@ -153,7 +153,7 @@ export function ProductLabelsDialog({
               }
             >
               <option value="sheet">Folha A4 — até 24 etiquetas por folha</option>
-              <option value="roll">Bobina térmica vertical — 50 × 30 mm (1 por avanço)</option>
+              <option value="roll">Bobina térmica horizontal — 2 colunas de 50 × 30 mm</option>
             </Select>
           </Field>
           <ErrorNotice error={generate.error} />
