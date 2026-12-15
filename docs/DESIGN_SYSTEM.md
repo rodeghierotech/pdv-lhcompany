@@ -92,6 +92,8 @@ Abas: Resumo, Produtos, Pendências, Pedidos online, Fila de estoque, Eventos (`
 
 Em Produtos, “Importar e cadastrar produtos” pede confirmação antes de criar variantes novas pelo SKU e importar o saldo como entrada inicial auditada. Variantes já existentes são vinculadas sem alteração; o resultado informa cadastros, vínculos e itens ignorados com os respectivos motivos. O texto informa que o custo inicial fica em zero quando a loja não o fornece.
 
+No vínculo manual, a sugestão por SKU só aparece quando há uma única variante correspondente no catálogo importado. SKU duplicado, sem correspondência ou variante indisponível recebem indicação própria; a ação confirma a correspondência no backend antes de criar o vínculo.
+
 ## Acessibilidade
 
 - Controles compartilhados usam altura mínima de 40 px, com 44 px para ponteiro de toque. O foco dos resultados de busca fica dentro da linha.

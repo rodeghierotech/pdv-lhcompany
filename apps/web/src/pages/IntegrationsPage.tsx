@@ -56,6 +56,7 @@ interface LinkRow {
   sku: string;
   productName: string;
   localStock: number;
+  suggestionIssue: 'sku_not_found' | 'sku_duplicate' | 'variant_unavailable' | null;
   link: { id: string; remoteStockSeen: number | null } | null;
   suggestion: {
     externalVariantId: string;
@@ -119,6 +120,11 @@ const STATUS_VARIANT: Record<string, 'success' | 'warning' | 'destructive' | 'se
   conflito: 'destructive',
   ignorado: 'secondary',
   cancelado: 'secondary',
+};
+const LINK_SUGGESTION_LABEL: Record<NonNullable<LinkRow['suggestionIssue']>, string> = {
+  sku_not_found: 'SKU sem correspondência no catálogo importado',
+  sku_duplicate: 'SKU duplicado na Nuvemshop',
+  variant_unavailable: 'Variante indisponível para vinculação',
 };
 const when = (d: string | null) => (d ? formatDateTime(d) : '—');
 
@@ -506,6 +512,9 @@ function Products() {
                     : ''}
                   {!r.link && r.suggestion
                     ? ` · Sugestão por SKU: ${r.suggestion.name} (estoque ${r.suggestion.stock ?? 'ilimitado'})`
+                    : ''}
+                  {!r.link && !r.suggestion && r.suggestionIssue
+                    ? ` · ${LINK_SUGGESTION_LABEL[r.suggestionIssue]}`
                     : ''}
                 </p>
               </div>

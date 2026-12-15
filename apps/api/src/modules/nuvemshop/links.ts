@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { many, maybeOne, one } from '../../db/pool.js';
-import { AppError, errors } from '../../shared/errors.js';
+import { many, maybeOne, one, withTransaction } from '../../db/pool.js';
+import { AppError, errors, pgErrorCode } from '../../shared/errors.js';
 import type { ProductCreateInput, VariantCreateInput } from '@pdv/shared';
 import {
   addVariant,
@@ -315,6 +315,7 @@ export interface LinkOverviewRow {
   sku: string;
   productName: string;
   localStock: number;
+  suggestionIssue: 'sku_not_found' | 'sku_duplicate' | 'variant_unavailable' | null;
   link: {
     id: string;
     externalProductId: string;
@@ -351,21 +352,40 @@ export async function listLinkOverview(
     s_name: string | null;
     s_sku: string | null;
     s_stock: number | null;
+    s_match_count: number;
+    s_available_count: number;
+    product_active: boolean;
   }>(
     deps.pool,
     `select v.id as variant_id, v.sku, p.name as product_name, coalesce(sl.quantity, 0) as local_stock,
             l.id as link_id, l.external_product_id as ext_product, l.external_variant_id as ext_variant,
             l.remote_stock_seen as seen, l.status as link_status,
-            c.external_product_id as s_product, c.external_variant_id as s_variant, c.name as s_name, c.sku as s_sku, c.stock as s_stock
+            c.external_product_id as s_product, c.external_variant_id as s_variant,
+            c.name as s_name, c.sku as s_sku, c.stock as s_stock,
+            c.match_count as s_match_count, c.available_count as s_available_count,
+            p.active as product_active
      from product_variants v
      join products p on p.id = v.product_id
      left join stock_levels sl on sl.variant_id = v.id
      left join external_variant_links l on l.local_variant_id = v.id and l.provider = $1 and l.status = 'ativo'
      left join lateral (
-        select * from external_catalog_cache cc
-        where cc.provider = $1 and l.id is null and lower(cc.sku) = lower(v.sku)
-          and not exists (select 1 from external_variant_links x where x.provider = $1 and x.external_variant_id = cc.external_variant_id and x.status = 'ativo')
-        limit 1) c on true
+        select count(*)::int as match_count,
+               count(*) filter (where x.external_variant_id is null)::int as available_count,
+               (array_agg(cc.external_product_id order by cc.external_variant_id)
+                 filter (where x.external_variant_id is null))[1] as external_product_id,
+               (array_agg(cc.external_variant_id order by cc.external_variant_id)
+                 filter (where x.external_variant_id is null))[1] as external_variant_id,
+               (array_agg(cc.name order by cc.external_variant_id)
+                 filter (where x.external_variant_id is null))[1] as name,
+               (array_agg(cc.sku order by cc.external_variant_id)
+                 filter (where x.external_variant_id is null))[1] as sku,
+               (array_agg(cc.stock order by cc.external_variant_id)
+                 filter (where x.external_variant_id is null))[1] as stock
+        from external_catalog_cache cc
+        left join external_variant_links x
+          on x.provider = cc.provider and x.external_variant_id = cc.external_variant_id and x.status = 'ativo'
+        where cc.provider = $1 and l.id is null and lower(btrim(cc.sku)) = lower(btrim(v.sku))
+          and p.active) c on true
      where v.active and ($2::text is null or v.sku ilike '%' || $2 || '%' or p.name ilike '%' || $2 || '%')
        and ($3 = 'todos' or ($3 = 'vinculados' and l.id is not null) or ($3 = 'nao_vinculados' and l.id is null))
      order by p.name, v.sku limit 300`,
@@ -376,6 +396,17 @@ export async function listLinkOverview(
     sku: r.sku,
     productName: r.product_name,
     localStock: r.local_stock,
+    suggestionIssue: r.link_id
+      ? null
+      : !r.product_active
+        ? 'variant_unavailable'
+        : r.s_match_count > 1
+          ? 'sku_duplicate'
+          : r.s_match_count === 1 && r.s_available_count === 0
+            ? 'variant_unavailable'
+            : r.s_match_count === 0
+              ? 'sku_not_found'
+              : null,
     link: r.link_id
       ? {
           id: r.link_id,
@@ -385,15 +416,16 @@ export async function listLinkOverview(
           status: r.link_status!,
         }
       : null,
-    suggestion: r.s_variant
-      ? {
-          externalProductId: r.s_product!,
-          externalVariantId: r.s_variant,
-          name: r.s_name!,
-          sku: r.s_sku,
-          stock: r.s_stock,
-        }
-      : null,
+    suggestion:
+      r.s_variant && r.s_match_count === 1 && r.s_available_count === 1 && r.product_active
+        ? {
+            externalProductId: r.s_product!,
+            externalVariantId: r.s_variant,
+            name: r.s_name!,
+            sku: r.s_sku,
+            stock: r.s_stock,
+          }
+        : null,
   }));
 }
 
@@ -407,6 +439,29 @@ export async function createLink(
   input: { variantId: string; externalVariantId: string },
   remoteSnapshot?: RemoteVariant,
 ) {
+  const local = await maybeOne<{ stock: number; sku: string; active: boolean }>(
+    deps.pool,
+    `select coalesce(sl.quantity, 0)::int as stock, v.sku, (v.active and p.active) as active
+     from product_variants v
+     join products p on p.id = v.product_id
+     left join stock_levels sl on sl.variant_id = v.id
+     where v.id = $1`,
+    [input.variantId],
+  );
+  if (!local) throw errors.notFound('Variante local');
+  if (!local.active)
+    throw errors.unprocessable('LOCAL_VARIANT_UNAVAILABLE', 'A variante local está inativa');
+
+  const existing = await maybeOne(
+    deps.pool,
+    `select id from external_variant_links
+     where provider = $1 and status = 'ativo'
+       and (local_variant_id = $2 or external_variant_id = $3)
+     limit 1`,
+    [PROVIDER, input.variantId, input.externalVariantId],
+  );
+  if (existing) throw errors.conflict('ALREADY_LINKED', 'Variante local ou remota já vinculada');
+
   const ctx = await activeApi(deps);
   if (!ctx) throw errors.conflict('INTEGRATION_NOT_ACTIVE', 'Integração sem conexão ativa');
   const cached = await maybeOne<{ external_product_id: string; sku: string | null }>(
@@ -419,52 +474,100 @@ export async function createLink(
       'REMOTE_VARIANT_UNKNOWN',
       'Variante remota desconhecida: importe o catálogo primeiro',
     );
-  const local = await maybeOne<{ stock: number }>(
+
+  const normalizeSku = (sku: string | null) => sku?.trim().toLocaleLowerCase('en-US') ?? '';
+  const localSku = normalizeSku(local.sku);
+  const cachedSku = normalizeSku(cached.sku);
+  if (!cachedSku) throw errors.unprocessable('SKU_NOT_FOUND', 'A variante remota não possui SKU');
+  if (localSku !== cachedSku)
+    throw errors.unprocessable('SKU_MISMATCH', 'O SKU local e o SKU remoto não correspondem');
+  const duplicateSku = await maybeOne<{ count: string }>(
     deps.pool,
-    'select coalesce(sl.quantity, 0) as stock from product_variants v left join stock_levels sl on sl.variant_id = v.id where v.id = $1',
-    [input.variantId],
+    `select count(*)::text as count from external_catalog_cache
+     where provider = $1 and lower(btrim(sku)) = $2`,
+    [PROVIDER, cachedSku],
   );
-  if (!local) throw errors.notFound('Variante local');
+  if (Number(duplicateSku?.count ?? 0) > 1)
+    throw errors.unprocessable('SKU_DUPLICATE', 'O SKU está duplicado no catálogo da Nuvemshop');
+
   const remote =
     remoteSnapshot?.id === input.externalVariantId &&
     remoteSnapshot.productId === cached.external_product_id
       ? remoteSnapshot
       : await ctx.api.getVariant(cached.external_product_id, input.externalVariantId);
   if (!remote)
-    throw errors.unprocessable('REMOTE_VARIANT_GONE', 'A variante não existe mais na Nuvemshop');
+    throw new AppError('REMOTE_VARIANT_GONE', 404, 'A variante não existe mais na Nuvemshop');
+  if (remote.id !== input.externalVariantId || remote.productId !== cached.external_product_id)
+    throw errors.conflict('REMOTE_VARIANT_MISMATCH', 'A identidade da variante remota mudou');
+  const remoteSku = normalizeSku(remote.sku);
+  if (!remoteSku) throw errors.unprocessable('SKU_NOT_FOUND', 'A variante remota não possui SKU');
+  if (localSku !== remoteSku)
+    throw errors.unprocessable('SKU_MISMATCH', 'O SKU local e o SKU remoto não correspondem');
   if (await isMultiLocation(ctx, remote.locationCount)) {
     throw errors.unprocessable(
       'MULTIPLE_LOCATIONS',
       'Variante com múltiplas locations não é suportada nesta versão',
     );
   }
-  const link = await one<{ id: string }>(
-    deps.pool,
-    `insert into external_variant_links (provider, local_variant_id, external_product_id, external_variant_id, external_sku, remote_stock_ack, remote_stock_seen, remote_seen_at, linked_by)
-     values ($1, $2, $3, $4, $5, $6, $6, now(), $7) returning id`,
-    [
-      PROVIDER,
-      input.variantId,
-      cached.external_product_id,
-      input.externalVariantId,
-      remote.sku,
-      remote.stock,
-      actorId,
-    ],
-  ).catch((err: unknown) => {
-    if ((err as { code?: string }).code === '23505')
+  let linkId: string;
+  try {
+    linkId = await withTransaction(deps.pool, async (tx) => {
+      const currentLocal = await maybeOne<{ sku: string; active: boolean }>(
+        tx,
+        `select v.sku, (v.active and p.active) as active
+         from product_variants v
+         join products p on p.id = v.product_id
+         where v.id = $1
+         for update of v, p`,
+        [input.variantId],
+      );
+      if (!currentLocal) throw errors.notFound('Variante local');
+      if (!currentLocal.active)
+        throw errors.unprocessable('LOCAL_VARIANT_UNAVAILABLE', 'A variante local está inativa');
+      if (normalizeSku(currentLocal.sku) !== remoteSku)
+        throw errors.unprocessable('SKU_MISMATCH', 'O SKU local e o SKU remoto não correspondem');
+
+      const activeLink = await maybeOne(
+        tx,
+        `select id from external_variant_links
+         where provider = $1 and status = 'ativo'
+           and (local_variant_id = $2 or external_variant_id = $3)
+         limit 1`,
+        [PROVIDER, input.variantId, input.externalVariantId],
+      );
+      if (activeLink)
+        throw errors.conflict('ALREADY_LINKED', 'Variante local ou remota já vinculada');
+
+      const link = await one<{ id: string }>(
+        tx,
+        `insert into external_variant_links (provider, local_variant_id, external_product_id, external_variant_id, external_sku, remote_stock_ack, remote_stock_seen, remote_seen_at, linked_by)
+         values ($1, $2, $3, $4, $5, $6, $6, now(), $7) returning id`,
+        [
+          PROVIDER,
+          input.variantId,
+          cached.external_product_id,
+          input.externalVariantId,
+          remote.sku,
+          remote.stock,
+          actorId,
+        ],
+      );
+      await recordAudit(tx, {
+        actorId,
+        action: 'integration.link',
+        entity: 'external_variant_link',
+        entityId: link.id,
+        payload: { variantId: input.variantId, externalVariantId: input.externalVariantId },
+      });
+      return link.id;
+    });
+  } catch (err) {
+    if (pgErrorCode(err) === '23505')
       throw errors.conflict('ALREADY_LINKED', 'Variante local ou remota já vinculada');
     throw err;
-  });
-  await recordAudit(deps.pool, {
-    actorId,
-    action: 'integration.link',
-    entity: 'external_variant_link',
-    entityId: link.id,
-    payload: { variantId: input.variantId, externalVariantId: input.externalVariantId },
-  });
+  }
   return {
-    id: link.id,
+    id: linkId,
     localStock: local.stock,
     remoteStock: remote.stock,
     divergence: remote.stock === null ? null : remote.stock - local.stock,

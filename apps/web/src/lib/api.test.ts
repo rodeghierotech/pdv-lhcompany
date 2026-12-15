@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, setReachabilityHandler } from './api';
+import { api, setReachabilityHandler, setUnauthorizedHandler } from './api';
 
 afterEach(() => {
   setReachabilityHandler(null);
+  setUnauthorizedHandler(null);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -59,7 +60,41 @@ describe('disponibilidade da API', () => {
       code: 'PRICE_CHANGED',
       isNetwork: false,
     });
+
     expect(reachable.mock.calls).toEqual([[true]]);
+  });
+
+  it('não encerra a sessão local por 401 de autenticação upstream da Nuvemshop', async () => {
+    const unauthorized = vi.fn();
+    setUnauthorizedHandler(unauthorized);
+    vi.stubGlobal('localStorage', {
+      getItem: () => 'jwt-local',
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            error: {
+              code: 'NUVEMSHOP_AUTHENTICATION_FAILED',
+              message: 'A autenticação da Nuvemshop foi recusada.',
+              details: { provider: 'nuvemshop', classification: 'auth', upstreamStatus: 401 },
+            },
+          },
+          { status: 401 },
+        ),
+      ),
+    );
+
+    await expect(
+      api('/integrations/nuvemshop/links', { method: 'POST', body: {} }),
+    ).rejects.toMatchObject({
+      status: 401,
+      code: 'NUVEMSHOP_AUTHENTICATION_FAILED',
+    });
+    expect(unauthorized).not.toHaveBeenCalled();
   });
 
   it('aplica timeout também quando os cabeçalhos chegam e o corpo trava', async () => {

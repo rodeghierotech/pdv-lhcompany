@@ -115,7 +115,10 @@ export async function api<T>(
   );
   if (!res.ok) {
     const err = (data as ApiErrorBody | null)?.error;
-    if (res.status === 401 && token) onUnauthorized?.();
+    const externalAuthError =
+      err?.code === 'NUVEMSHOP_AUTHENTICATION_FAILED' ||
+      err?.code === 'NUVEMSHOP_PERMISSION_DENIED';
+    if (res.status === 401 && token && !externalAuthError) onUnauthorized?.();
     throw new ApiError(
       res.status,
       err?.code ?? 'HTTP_ERROR',

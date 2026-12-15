@@ -184,7 +184,7 @@ interface V {
   sku: string;
   priceCents: number;
 }
-async function newVariant(stock = 10): Promise<V> {
+async function newVariantWithSku(sku: string, stock = 10): Promise<V> {
   const k = ++seq;
   const res = await ctx.app.inject({
     method: 'POST',
@@ -193,13 +193,14 @@ async function newVariant(stock = 10): Promise<V> {
     payload: {
       name: `Produto NS ${k}`,
       idempotencyKey: `ns-prod-${k}-${Math.random()}`,
-      variants: [
-        { sku: `NS-${k}-${Date.now()}`, priceCents: 10000, costCents: 100, initialStock: stock },
-      ],
+      variants: [{ sku, priceCents: 10000, costCents: 100, initialStock: stock }],
     },
   });
   expect(res.statusCode).toBe(201);
   return res.json().product.variants[0] as V;
+}
+async function newVariant(stock = 10): Promise<V> {
+  return newVariantWithSku(`NS-${++seq}-${Date.now()}`, stock);
 }
 const stockOf = async (v: V) =>
   Number(
@@ -209,6 +210,44 @@ const stockOf = async (v: V) =>
       ])
     ).rows[0]?.q ?? 0,
   );
+
+async function manualLinkFixture(localSku: string, externalSku: string | null = localSku) {
+  const variant = await newVariantWithSku(localSku, 5);
+  const externalVariantId = `manual-v${++seq}`;
+  const externalProductId = `manual-p${seq}`;
+  fake.variants.set(externalVariantId, {
+    id: externalVariantId,
+    productId: externalProductId,
+    sku: externalSku,
+    barcode: null,
+    priceCents: 10000,
+    stock: 5,
+    locationCount: 1,
+  });
+  await ctx.pool.query(
+    `insert into external_catalog_cache
+       (provider, external_product_id, external_variant_id, sku, barcode, name, price_cents, stock)
+     values ('nuvemshop', $1, $2, $3, null, 'Produto manual', 10000, 5)`,
+    [externalProductId, externalVariantId, externalSku],
+  );
+  return { variant, externalProductId, externalVariantId };
+}
+
+const fakeIntegrationApp = () =>
+  buildApp({ env: env(), pool: ctx.pool, nuvemshop: { makeApi: () => fake } });
+
+async function postManualLink(
+  app: Awaited<ReturnType<typeof fakeIntegrationApp>>,
+  variantId: string,
+  externalVariantId: string,
+) {
+  return app.inject({
+    method: 'POST',
+    url: '/integrations/nuvemshop/links',
+    headers: auth(app.signAccessToken(ctx.users.gerente)),
+    payload: { variantId, externalVariantId },
+  });
+}
 
 /** Cria variante local + remota e o vínculo (via catálogo importado, como na UI). */
 async function linked(localStock = 10, remoteStock: number | null = localStock) {
@@ -1255,6 +1294,255 @@ describe('API administrativa', () => {
     const [l] = await queue('select status from external_variant_links where id = $1', [linkId]);
     expect(l.status).toBe('desvinculado');
     expect(await stockOf(v)).toBe(10);
+  });
+});
+
+describe('vinculação manual de variantes', () => {
+  it('cria vínculo para SKU igual sem diferenciar maiúsculas e protege a repetição', async () => {
+    const fixture = await manualLinkFixture('SANTA-BARBARA', 'santa-barbara');
+    const app = await fakeIntegrationApp();
+    try {
+      const first = await postManualLink(app, fixture.variant.id, fixture.externalVariantId);
+      expect(first.statusCode, first.body).toBe(201);
+      expect(first.json()).toMatchObject({ localStock: 5, remoteStock: 5, divergence: 0 });
+
+      const callsAfterCreate = fake.calls.filter((call) => call === 'getVariant').length;
+      const repeated = await postManualLink(app, fixture.variant.id, fixture.externalVariantId);
+      expect(repeated.statusCode).toBe(409);
+      expect(repeated.json().error.code).toBe('ALREADY_LINKED');
+      expect(fake.calls.filter((call) => call === 'getVariant')).toHaveLength(callsAfterCreate);
+
+      expect(
+        await queue(
+          `select id from external_variant_links
+           where provider = 'nuvemshop' and local_variant_id = $1 and status = 'ativo'`,
+          [fixture.variant.id],
+        ),
+      ).toHaveLength(1);
+      expect(
+        await queue(
+          `select id from audit_log
+           where action = 'integration.link' and payload ->> 'externalVariantId' = $1`,
+          [fixture.externalVariantId],
+        ),
+      ).toHaveLength(1);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it.each([
+    {
+      label: '401 autenticação',
+      failure: new NuvemshopError('auth', 'token-de-teste recusado', 401),
+      status: 401,
+      code: 'NUVEMSHOP_AUTHENTICATION_FAILED',
+      classification: 'auth',
+      upstreamStatus: 401,
+    },
+    {
+      label: '403 permissão',
+      failure: new NuvemshopError('auth', 'detalhe interno da loja', 403),
+      status: 403,
+      code: 'NUVEMSHOP_PERMISSION_DENIED',
+      classification: 'auth',
+      upstreamStatus: 403,
+    },
+    {
+      label: '404 recurso inexistente',
+      failure: new NuvemshopError('not_found', 'resposta interna da API', 404),
+      status: 404,
+      code: 'NUVEMSHOP_RESOURCE_NOT_FOUND',
+      classification: 'not_found',
+      upstreamStatus: 404,
+    },
+    {
+      label: '429 rate limit',
+      failure: new NuvemshopError('rate_limit', 'resposta interna da API', 429, 2000),
+      status: 429,
+      code: 'NUVEMSHOP_RATE_LIMITED',
+      classification: 'rate_limit',
+      upstreamStatus: 429,
+    },
+    {
+      label: '500 indisponibilidade externa',
+      failure: new NuvemshopError('transient', 'resposta interna da API', 500),
+      status: 500,
+      code: 'NUVEMSHOP_UPSTREAM_UNAVAILABLE',
+      classification: 'transient',
+      upstreamStatus: 500,
+    },
+    {
+      label: 'falha de rede',
+      failure: new NuvemshopError('transient', 'falha de rede com token-de-teste'),
+      status: 503,
+      code: 'NUVEMSHOP_NETWORK_ERROR',
+      classification: 'transient',
+      upstreamStatus: null,
+    },
+  ])('mapeia erro externo sem vazar detalhes: $label', async (testCase) => {
+    const fixture = await manualLinkFixture(`ERR-${++seq}`);
+    fake.fail('getVariant', testCase.failure);
+    const app = await fakeIntegrationApp();
+    try {
+      const response = await postManualLink(app, fixture.variant.id, fixture.externalVariantId);
+      expect(response.statusCode).toBe(testCase.status);
+      expect(response.json().error).toMatchObject({
+        code: testCase.code,
+        details: {
+          provider: 'nuvemshop',
+          classification: testCase.classification,
+          upstreamStatus: testCase.upstreamStatus,
+        },
+      });
+      expect(response.body).not.toContain('token-de-teste');
+      expect(response.body).not.toContain('resposta interna');
+      expect((await getStatus(deps)).connection?.status).toBe('ativa');
+      expect(
+        await queue(
+          `select id from external_variant_links
+           where external_variant_id = $1 and status = 'ativo'`,
+          [fixture.externalVariantId],
+        ),
+      ).toHaveLength(0);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('distingue uma variante que desapareceu após estar no cache', async () => {
+    const fixture = await manualLinkFixture(`GONE-${++seq}`);
+    fake.variants.delete(fixture.externalVariantId);
+    const app = await fakeIntegrationApp();
+    try {
+      const response = await postManualLink(app, fixture.variant.id, fixture.externalVariantId);
+      expect(response.statusCode).toBe(404);
+      expect(response.json().error.code).toBe('REMOTE_VARIANT_GONE');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('não sugere nem vincula arbitrariamente quando o SKU remoto está duplicado', async () => {
+    const fixture = await manualLinkFixture(`DUP-${++seq}`);
+    const secondVariantId = `manual-v${++seq}`;
+    const secondProductId = `manual-p${seq}`;
+    fake.addVariant(secondVariantId, secondProductId, fixture.variant.sku, 4);
+    await ctx.pool.query(
+      `insert into external_catalog_cache
+         (provider, external_product_id, external_variant_id, sku, barcode, name, price_cents, stock)
+       values ('nuvemshop', $1, $2, $3, null, 'Produto duplicado', 10000, 4)`,
+      [secondProductId, secondVariantId, fixture.variant.sku],
+    );
+    const app = await fakeIntegrationApp();
+    try {
+      const overview = await app.inject({
+        method: 'GET',
+        url: '/integrations/nuvemshop/links?filter=nao_vinculados',
+        headers: auth(app.signAccessToken(ctx.users.gerente)),
+      });
+      const row = (overview.json() as { items: Array<Record<string, unknown>> }).items.find(
+        (item) => item.variantId === fixture.variant.id,
+      );
+      expect(row).toMatchObject({ suggestion: null, suggestionIssue: 'sku_duplicate' });
+
+      const response = await postManualLink(app, fixture.variant.id, fixture.externalVariantId);
+      expect(response.statusCode).toBe(422);
+      expect(response.json().error.code).toBe('SKU_DUPLICATE');
+      expect(fake.calls).not.toContain('getVariant');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('rejeita SKU remoto incompatível com o SKU local', async () => {
+    const fixture = await manualLinkFixture(`LOCAL-${++seq}`);
+    fake.variants.get(fixture.externalVariantId)!.sku = 'REMOTE-DIFFERENT';
+    const app = await fakeIntegrationApp();
+    try {
+      const response = await postManualLink(app, fixture.variant.id, fixture.externalVariantId);
+      expect(response.statusCode).toBe(422);
+      expect(response.json().error.code).toBe('SKU_MISMATCH');
+      expect(
+        await queue(
+          'select id from external_variant_links where external_variant_id = $1 and status = $2',
+          [fixture.externalVariantId, 'ativo'],
+        ),
+      ).toHaveLength(0);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('diferencia SKU remoto ausente e variante local indisponível', async () => {
+    const missingSku = await manualLinkFixture(`MISSING-${++seq}`, null);
+    const inactive = await manualLinkFixture(`INACTIVE-${++seq}`);
+    await ctx.pool.query(
+      'update products set active = false where id = (select product_id from product_variants where id = $1)',
+      [inactive.variant.id],
+    );
+    const app = await fakeIntegrationApp();
+    try {
+      const missingSkuResponse = await postManualLink(
+        app,
+        missingSku.variant.id,
+        missingSku.externalVariantId,
+      );
+      expect(missingSkuResponse.statusCode).toBe(422);
+      expect(missingSkuResponse.json().error.code).toBe('SKU_NOT_FOUND');
+
+      const inactiveResponse = await postManualLink(
+        app,
+        inactive.variant.id,
+        inactive.externalVariantId,
+      );
+      expect(inactiveResponse.statusCode).toBe(422);
+      expect(inactiveResponse.json().error.code).toBe('LOCAL_VARIANT_UNAVAILABLE');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('faz rollback do vínculo quando a auditoria falha', async () => {
+    const fixture = await manualLinkFixture(`AUDIT-${++seq}`);
+    await ctx.pool.query(`
+      create function fail_manual_link_audit() returns trigger language plpgsql as $$
+      begin
+        if new.action = 'integration.link' then
+          raise exception 'falha de auditoria simulada';
+        end if;
+        return new;
+      end $$;
+    `);
+    await ctx.pool.query(`
+      create trigger fail_manual_link_audit
+      before insert on audit_log
+      for each row execute function fail_manual_link_audit();
+    `);
+    const app = await fakeIntegrationApp();
+    try {
+      const response = await postManualLink(app, fixture.variant.id, fixture.externalVariantId);
+      expect(response.statusCode).toBe(500);
+      expect(response.json().error.code).toBe('INTERNAL_ERROR');
+      expect(
+        await queue(
+          `select id from external_variant_links
+           where external_variant_id = $1 and status = 'ativo'`,
+          [fixture.externalVariantId],
+        ),
+      ).toHaveLength(0);
+      expect(
+        await queue(
+          `select id from audit_log
+           where action = 'integration.link' and payload ->> 'externalVariantId' = $1`,
+          [fixture.externalVariantId],
+        ),
+      ).toHaveLength(0);
+    } finally {
+      await app.close();
+      await ctx.pool.query('drop trigger if exists fail_manual_link_audit on audit_log');
+      await ctx.pool.query('drop function if exists fail_manual_link_audit()');
+    }
   });
 });
 

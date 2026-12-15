@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { many } from '../../db/pool.js';
-import { errors } from '../../shared/errors.js';
+import { AppError, errors } from '../../shared/errors.js';
 import { parse } from '../../shared/validate.js';
 import {
   completeAuthorization,
@@ -24,12 +24,63 @@ import { retryOutbox } from './outbox.js';
 import { reconcileStock, resolveIssue, sweepOrders } from './reconcile.js';
 import { runCycle } from './worker.js';
 import type { NuvemshopDeps } from './deps.js';
+import { NuvemshopError } from './types.js';
 
 const idParams = z.object({ id: z.string().uuid() });
 const listQuery = z.object({
   status: z.string().max(20).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
+
+function mapNuvemshopError(error: NuvemshopError): AppError {
+  const details = {
+    provider: 'nuvemshop',
+    classification: error.kind,
+    upstreamStatus: error.status ?? null,
+  };
+  if (error.kind === 'auth') {
+    return new AppError(
+      error.status === 403 ? 'NUVEMSHOP_PERMISSION_DENIED' : 'NUVEMSHOP_AUTHENTICATION_FAILED',
+      error.status === 401 || error.status === 403 ? error.status : 502,
+      error.status === 403
+        ? 'A Nuvemshop não autorizou esta operação. Verifique as permissões da integração.'
+        : 'A autenticação da Nuvemshop foi recusada. Verifique a conexão.',
+      details,
+    );
+  }
+  if (error.kind === 'rate_limit') {
+    return new AppError(
+      'NUVEMSHOP_RATE_LIMITED',
+      error.status ?? 429,
+      'A Nuvemshop limitou as requisições. Aguarde e tente novamente.',
+      details,
+    );
+  }
+  if (error.kind === 'not_found') {
+    return new AppError(
+      'NUVEMSHOP_RESOURCE_NOT_FOUND',
+      404,
+      'A variante solicitada não foi encontrada na Nuvemshop.',
+      details,
+    );
+  }
+  if (error.kind === 'transient') {
+    return new AppError(
+      error.status === undefined ? 'NUVEMSHOP_NETWORK_ERROR' : 'NUVEMSHOP_UPSTREAM_UNAVAILABLE',
+      error.status ?? 503,
+      error.status === undefined
+        ? 'Não foi possível conectar à Nuvemshop. Tente novamente.'
+        : 'A Nuvemshop está temporariamente indisponível. Tente novamente.',
+      details,
+    );
+  }
+  return new AppError(
+    'NUVEMSHOP_REQUEST_REJECTED',
+    error.status ?? 502,
+    'A Nuvemshop recusou a solicitação. Verifique os dados e tente novamente.',
+    details,
+  );
+}
 
 export const nuvemshopRoutes: FastifyPluginAsync<{ deps: NuvemshopDeps }> = async (
   app,
@@ -133,7 +184,22 @@ export const nuvemshopRoutes: FastifyPluginAsync<{ deps: NuvemshopDeps }> = asyn
       z.object({ variantId: z.string().uuid(), externalVariantId: z.string().min(1).max(40) }),
       request.body,
     );
-    return reply.code(201).send(await createLink(deps, request.actor.id, input));
+    try {
+      return reply.code(201).send(await createLink(deps, request.actor.id, input));
+    } catch (error) {
+      if (!(error instanceof NuvemshopError)) throw error;
+      const log = {
+        event: 'nuvemshop.link_upstream_error',
+        classification: error.kind,
+        upstreamStatus: error.status ?? null,
+      };
+      if (error.kind === 'transient' || (error.status !== undefined && error.status >= 500)) {
+        request.log.error(log, 'falha técnica ao consultar a Nuvemshop durante vinculação');
+      } else {
+        request.log.warn(log, 'a Nuvemshop recusou a consulta durante vinculação');
+      }
+      throw mapNuvemshopError(error);
+    }
   });
   app.delete(`${base}/links/:id`, manage, async (request, reply) => {
     await removeLink(deps, request.actor.id, parse(idParams, request.params).id);
