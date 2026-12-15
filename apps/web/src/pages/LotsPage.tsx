@@ -234,7 +234,7 @@ function LotLabelsDialog({ items }: { items: StockLotDTO[] }) {
   return (
     <DialogContent
       title="Etiquetas por lote"
-      description="Informe até 100 cópias por lote e até 500 no total."
+      description="Informe até 100 cópias por lote e até 500 no total. Na bobina, cada cópia sai nas duas colunas."
     >
       <form
         className="space-y-3"
@@ -267,7 +267,7 @@ function LotLabelsDialog({ items }: { items: StockLotDTO[] }) {
             onChange={(event) => setLayout(event.target.value === 'roll' ? 'roll' : 'sheet')}
           >
             <option value="sheet">Folha A4</option>
-            <option value="roll">Bobina térmica horizontal — 2 colunas de 50 × 30 mm</option>
+            <option value="roll">Bobina horizontal — 2 etiquetas iguais de 50 × 30 mm</option>
           </Select>
         </Field>
         <Button type="submit" disabled={!valid}>

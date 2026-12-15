@@ -11,11 +11,17 @@ describe('paginação de etiquetas', () => {
     expect(paginateLabels(labels, 'sheet')).toEqual([labels.slice(0, 24), [24]]);
   });
 
-  it('imprime duas etiquetas lado a lado por avanço na bobina', () => {
-    expect(paginateLabels(['P', 'M', 'G'], 'roll')).toEqual([['P', 'M'], ['G']]);
+  it('repete cada etiqueta nas duas colunas da bobina', () => {
+    expect(paginateLabels(['P', 'M'], 'roll')).toEqual([
+      ['P', 'P'],
+      ['M', 'M'],
+    ]);
   });
 
-  it('mantém as duas colunas preenchidas quando a quantidade fecha par', () => {
-    expect(paginateLabels(['P', 'M'], 'roll')).toEqual([['P', 'M']]);
+  it('usa um avanço completo por cópia na bobina', () => {
+    expect(paginateLabels(['P', 'P'], 'roll')).toEqual([
+      ['P', 'P'],
+      ['P', 'P'],
+    ]);
   });
 });

@@ -19,10 +19,11 @@ const rollLabelHeightMm = 30;
 const rollInsetMm = 1;
 
 export function paginateLabels<T>(labels: T[], layout: LabelLayout): T[][] {
+  const pageLabels = layout === 'roll' ? labels.flatMap((label) => [label, label]) : labels;
   const perPage = layout === 'sheet' ? sheetColumns * sheetRows : rollColumns;
   const pages: T[][] = [];
-  for (let start = 0; start < labels.length; start += perPage) {
-    pages.push(labels.slice(start, start + perPage));
+  for (let start = 0; start < pageLabels.length; start += perPage) {
+    pages.push(pageLabels.slice(start, start + perPage));
   }
   return pages;
 }
