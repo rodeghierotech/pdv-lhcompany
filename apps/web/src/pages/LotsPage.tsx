@@ -222,7 +222,7 @@ function LotLabelsDialog({ items }: { items: StockLotDTO[] }) {
   const [counts, setCounts] = useState<Record<string, string>>({});
   const jobs = items.map((lot) => ({
     product: lot.productName,
-    detail: [lot.color, lot.size, `Lote ${lot.code}`].filter(Boolean).join(' · '),
+    detail: lot.size?.trim() ?? '',
     priceCents: lot.priceCents,
     barcode: lot.code,
     copies: Number(counts[lot.id] ?? '1'),

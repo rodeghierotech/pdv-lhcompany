@@ -235,6 +235,7 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Ve
 - [x] Código interno permanente ao cadastrar, geração sob demanda para variantes sem código e impressão avulsa ou em lote.
 - [x] Impressão agrupada em folha A4 ou em bobina térmica horizontal com um adesivo de 50 × 30 mm por cópia e duas colunas por avanço (página de 100 × 30 mm), com margem externa zero na bobina.
 - [x] Preço atual de venda em destaque nas etiquetas de variantes e de lotes.
+- [x] Etiquetas de lotes mostram o tamanho cadastrado da peça na linha de detalhe.
 - [ ] Validar leitura e tamanho da etiqueta na impressora térmica que a loja escolher.
 - [x] Opção de girar a fileira da bobina em 90° para teste de orientação na impressora.
 - [x] Conteúdo centralizado na altura de cada adesivo da bobina, com recuo superior de 3 mm.
