@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { formatBRL, parseBRLToCents } from '@pdv/shared';
 import type { Paginated, ProductDTO, StockLotDTO } from '@pdv/shared';
+import { LabelQueue } from '@/components/LabelQueue';
 import { ErrorNotice, PageHeader } from '@/components/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -217,7 +218,7 @@ function DeliveryDialog({ productId, close }: { productId?: string; close: () =>
 }
 
 function LotLabelsDialog({ items }: { items: StockLotDTO[] }) {
-  const [layout, setLayout] = useState<LabelLayout>('sheet');
+  const [layout, setLayout] = useState<LabelLayout>('roll');
   const [counts, setCounts] = useState<Record<string, string>>({});
   const jobs = items.map((lot) => ({
     product: lot.productName,
@@ -231,20 +232,19 @@ function LotLabelsDialog({ items }: { items: StockLotDTO[] }) {
     total > 0 &&
     total <= 500 &&
     jobs.every((lot) => Number.isInteger(lot.copies) && lot.copies >= 0 && lot.copies <= 100);
+  const selectedJobs = jobs.filter((job) => job.copies > 0);
   return (
     <DialogContent
       title="Etiquetas por lote"
-      description="Informe até 100 cópias por lote e até 500 no total. Na bobina, cada cópia sai nas duas colunas."
+      description="Informe até 100 cópias por lote e até 500 no total. Cada cópia ocupa um adesivo."
     >
       <form
         className="space-y-3"
         onSubmit={(event) => {
           event.preventDefault();
           if (valid)
-            printLabels(
-              jobs.filter((job) => job.copies > 0),
-              layout,
-              () => toast.error('Não foi possível abrir a impressão'),
+            printLabels(selectedJobs, layout, () =>
+              toast.error('Não foi possível abrir a impressão'),
             );
         }}
       >
@@ -274,6 +274,7 @@ function LotLabelsDialog({ items }: { items: StockLotDTO[] }) {
         <Button type="submit" disabled={!valid}>
           <Printer /> Imprimir
         </Button>
+        <LabelQueue jobs={selectedJobs} layout={layout} valid={valid} />
       </form>
     </DialogContent>
   );

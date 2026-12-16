@@ -237,6 +237,7 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Ve
 - [x] Preço atual de venda em destaque nas etiquetas de variantes e de lotes.
 - [ ] Validar leitura e tamanho da etiqueta na impressora térmica que a loja escolher.
 - [x] Opção de girar a fileira da bobina em 90° para teste de orientação na impressora.
+- [x] Fila de impressão compartilhada entre etiquetas de produtos e lotes na mesma aba.
 
 ## Manutenção do catálogo
 

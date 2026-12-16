@@ -170,6 +170,8 @@ O catálogo gera um código sequencial com prefixo `LH` ao cadastrar uma variant
 
 As etiquetas usam Code 128 e a impressão nativa do navegador. O frontend pagina o documento em uma grade A4 de até 24 etiquetas por folha ou em páginas de bobina de 100 × 30 mm com duas colunas de 50 × 30 mm. A opção girada usa página de 30 × 100 mm e gira a fileira inteira em 90°. Cada cópia ocupa um adesivo. Se o total for ímpar, a última página usa apenas o primeiro adesivo. Quantidades de cópias pertencem ao documento de impressão e não geram movimentações.
 
+A fila de etiquetas usa a memória da aba e é compartilhada pelos diálogos de produtos e lotes. Ela mantém a seleção até a limpeza manual ou a recarga da página. A impressão nativa pode ser cancelada pelo operador, por isso abrir a impressão mantém a fila disponível.
+
 ### Exclusão e arquivamento no catálogo
 
 A rota `DELETE /variants/:id` exige `product:write`, registra auditoria e permite excluir somente variantes sem referências de histórico ou integração. A migration 012 permite que a projeção vazia de saldo acompanhe a exclusão. As referências de vendas, lotes, movimentos e integração continuam impedindo a exclusão. O arquivamento usa `active: false` na edição da variante e mantém todos os vínculos.

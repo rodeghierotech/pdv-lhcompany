@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { toast } from 'sonner';
 import type { ProductDTO, VariantDTO } from '@pdv/shared';
+import { LabelQueue } from '@/components/LabelQueue';
 import { ErrorNotice } from '@/components/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -29,7 +30,7 @@ export function ProductLabelsDialog({
 }) {
   const queryClient = useQueryClient();
   const [counts, setCounts] = useState<Record<string, string>>({});
-  const [chosenLayout, setChosenLayout] = useState<LabelLayout | null>(null);
+  const [layout, setLayout] = useState<LabelLayout>('roll');
   const variants = product.variants.filter((variant) => !variantId || variant.id === variantId);
   const generate = useMutation({
     mutationFn: (id: string) =>
@@ -58,32 +59,30 @@ export function ProductLabelsDialog({
     return { variant, printable, count, detail };
   });
   const total = rows.reduce((sum, row) => sum + Number(row.count), 0);
-  const layout = chosenLayout ?? (total > 1 ? 'sheet' : 'roll');
-  const valid = rows.every(
+  const validCounts = rows.every(
     ({ count }) =>
       Number.isInteger(Number(count)) && Number(count) >= 0 && Number(count) <= MAX_COPIES,
   );
 
+  const valid = validCounts && total > 0 && total <= MAX_BATCH && !generate.isPending;
+  const jobs = rows.flatMap(({ variant, printable, count, detail }) =>
+    printable && variant.barcode && Number(count) > 0
+      ? [
+          {
+            product: product.name,
+            detail,
+            priceCents: variant.priceCents,
+            barcode: variant.barcode,
+            copies: Number(count),
+          },
+        ]
+      : [],
+  );
+
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!valid || total < 1 || total > MAX_BATCH || generate.isPending) return;
-    printLabels(
-      rows.flatMap(({ variant, printable, count, detail }) =>
-        printable && variant.barcode && Number(count) > 0
-          ? [
-              {
-                product: product.name,
-                detail,
-                priceCents: variant.priceCents,
-                barcode: variant.barcode,
-                copies: Number(count),
-              },
-            ]
-          : [],
-      ),
-      layout,
-      () => toast.error('Não foi possível abrir a impressão de etiquetas'),
-    );
+    if (!valid) return;
+    printLabels(jobs, layout, () => toast.error('Não foi possível abrir a impressão de etiquetas'));
   }
 
   return (
@@ -148,7 +147,7 @@ export function ProductLabelsDialog({
             <Select
               id="label-layout"
               value={layout}
-              onChange={(event) => setChosenLayout(parseLabelLayout(event.target.value))}
+              onChange={(event) => setLayout(parseLabelLayout(event.target.value))}
             >
               <option value="sheet">Folha A4 — até 24 etiquetas por folha</option>
               <option value="roll">Bobina horizontal — 2 colunas de 50 × 30 mm</option>
@@ -165,13 +164,11 @@ export function ProductLabelsDialog({
             <span className="text-sm text-muted-foreground" aria-live="polite">
               {total} {total === 1 ? 'etiqueta' : 'etiquetas'}
             </span>
-            <Button
-              type="submit"
-              disabled={!valid || total < 1 || total > MAX_BATCH || generate.isPending}
-            >
+            <Button type="submit" disabled={!valid}>
               <Printer /> Imprimir
             </Button>
           </div>
+          <LabelQueue jobs={jobs} layout={layout} valid={valid} />
         </form>
       </DialogContent>
     </Dialog>
