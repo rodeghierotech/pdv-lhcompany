@@ -51,7 +51,9 @@ const documentTemplate = (layout: LabelLayout) => {
   .roll { display: grid; width: ${rollWidthMm}mm;
     height: ${rollLabelHeightMm}mm; grid-template-columns: repeat(${rollColumns}, ${rollLabelWidthMm}mm);
     grid-template-rows: ${rollLabelHeightMm}mm; }
-  .roll article { height: 100%; padding: ${rollInsetMm}mm; }
+  .roll article { display: flex; flex-direction: column; justify-content: safe center;
+    height: 100%; padding: 3mm ${rollInsetMm}mm ${rollInsetMm}mm; }
+  .roll article > * { flex-shrink: 0; }
   .roll-rotated { position: relative; overflow: hidden;
     width: ${rollLabelHeightMm}mm; height: ${rollWidthMm}mm; }
   .roll-rotated > .roll { position: absolute; top: 0; left: ${rollLabelHeightMm}mm;
