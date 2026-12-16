@@ -18,4 +18,8 @@ describe('paginação de etiquetas', () => {
   it('usa um adesivo por cópia solicitada na bobina', () => {
     expect(paginateLabels(['P', 'P'], 'roll')).toEqual([['P', 'P']]);
   });
+
+  it('mantém duas etiquetas por avanço na bobina girada', () => {
+    expect(paginateLabels(['P', 'M', 'G'], 'roll-rotated')).toEqual([['P', 'M'], ['G']]);
+  });
 });

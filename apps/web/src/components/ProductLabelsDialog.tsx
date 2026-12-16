@@ -10,7 +10,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/form';
 import { api } from '@/lib/api';
 import { encodeBarcode } from '@/lib/barcode';
-import { printLabels } from '@/lib/printLabels';
+import { parseLabelLayout, printLabels } from '@/lib/printLabels';
 import type { LabelLayout } from '@/lib/printLabels';
 
 const MAX_COPIES = 100;
@@ -148,12 +148,11 @@ export function ProductLabelsDialog({
             <Select
               id="label-layout"
               value={layout}
-              onChange={(event) =>
-                setChosenLayout(event.target.value === 'sheet' ? 'sheet' : 'roll')
-              }
+              onChange={(event) => setChosenLayout(parseLabelLayout(event.target.value))}
             >
               <option value="sheet">Folha A4 — até 24 etiquetas por folha</option>
               <option value="roll">Bobina horizontal — 2 colunas de 50 × 30 mm</option>
+              <option value="roll-rotated">Bobina girada 90° — 2 etiquetas de 50 × 30 mm</option>
             </Select>
           </Field>
           <ErrorNotice error={generate.error} />

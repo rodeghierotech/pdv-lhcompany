@@ -9,7 +9,11 @@ export interface LabelJob {
   copies: number;
 }
 
-export type LabelLayout = 'sheet' | 'roll';
+export type LabelLayout = 'sheet' | 'roll' | 'roll-rotated';
+
+export function parseLabelLayout(value: string): LabelLayout {
+  return value === 'roll' || value === 'roll-rotated' ? value : 'sheet';
+}
 
 const sheetColumns = 3;
 const sheetRows = 8;
@@ -17,6 +21,7 @@ const rollColumns = 2;
 const rollLabelWidthMm = 50;
 const rollLabelHeightMm = 30;
 const rollInsetMm = 1;
+const rollWidthMm = rollColumns * rollLabelWidthMm;
 
 export function paginateLabels<T>(labels: T[], layout: LabelLayout): T[][] {
   const perPage = layout === 'sheet' ? sheetColumns * sheetRows : rollColumns;
@@ -27,19 +32,30 @@ export function paginateLabels<T>(labels: T[], layout: LabelLayout): T[][] {
   return pages;
 }
 
-const documentTemplate = (layout: LabelLayout) => `<!doctype html>
+const documentTemplate = (layout: LabelLayout) => {
+  const rollSize =
+    layout === 'roll-rotated'
+      ? `${rollLabelHeightMm}mm ${rollWidthMm}mm`
+      : `${rollWidthMm}mm ${rollLabelHeightMm}mm`;
+  const pageStyle =
+    layout === 'sheet' ? 'size: A4 portrait; margin: 8mm;' : `size: ${rollSize}; margin: 0;`;
+  return `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>Etiquetas de produtos</title>
 <style>
-  @page { ${layout === 'sheet' ? 'size: A4 portrait; margin: 8mm;' : `size: ${rollColumns * rollLabelWidthMm}mm ${rollLabelHeightMm}mm; margin: 0;`} }
+  @page { ${pageStyle} }
   body { margin: 0; font: 9pt Arial, sans-serif; color: #000; }
   section { break-inside: avoid; }
   section + section { break-before: page; }
   .sheet { display: grid; grid-template-columns: repeat(${sheetColumns}, 60mm);
     grid-auto-rows: 30mm; gap: 2mm; }
-  .roll { display: grid; width: ${rollColumns * rollLabelWidthMm}mm;
+  .roll { display: grid; width: ${rollWidthMm}mm;
     height: ${rollLabelHeightMm}mm; grid-template-columns: repeat(${rollColumns}, ${rollLabelWidthMm}mm);
     grid-template-rows: ${rollLabelHeightMm}mm; }
   .roll article { height: 100%; padding: ${rollInsetMm}mm; }
+  .roll-rotated { position: relative; overflow: hidden;
+    width: ${rollLabelHeightMm}mm; height: ${rollWidthMm}mm; }
+  .roll-rotated > .roll { position: absolute; top: 0; left: ${rollLabelHeightMm}mm;
+    transform-origin: top left; transform: rotate(90deg); }
   article { box-sizing: border-box; width: 100%; padding: 1.5mm;
     text-align: center; break-inside: avoid; }
   strong, .detail { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -48,6 +64,7 @@ const documentTemplate = (layout: LabelLayout) => `<!doctype html>
     height: 8mm; margin: 0.5mm auto 0; }
   code { font-size: 8pt; overflow-wrap: anywhere; }
 </style></head><body></body></html>`;
+};
 
 /** Abre a impressão nativa com etiquetas paginadas conforme a mídia. */
 export function printLabels(jobs: LabelJob[], layout: LabelLayout, onError: () => void) {
@@ -105,7 +122,14 @@ export function printLabels(jobs: LabelJob[], layout: LabelLayout, onError: () =
     for (const page of paginateLabels(labels, layout)) {
       const section = doc.createElement('section');
       section.className = layout;
-      section.append(...page);
+      if (layout === 'roll-rotated') {
+        const row = doc.createElement('div');
+        row.className = 'roll';
+        row.append(...page);
+        section.append(row);
+      } else {
+        section.append(...page);
+      }
       doc.body.append(section);
     }
 

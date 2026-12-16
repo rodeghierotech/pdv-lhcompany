@@ -12,7 +12,7 @@ import { Badge, Card, Table, Td, Th } from '@/components/ui/display';
 import { Field, Input, Select } from '@/components/ui/form';
 import { useAuth } from '@/hooks/useAuth';
 import { api } from '@/lib/api';
-import { printLabels } from '@/lib/printLabels';
+import { parseLabelLayout, printLabels } from '@/lib/printLabels';
 import type { LabelLayout } from '@/lib/printLabels';
 import { formatDateTime, newIdempotencyKey } from '@/lib/utils';
 import { centsToInput } from '@/lib/variantForm';
@@ -264,10 +264,11 @@ function LotLabelsDialog({ items }: { items: StockLotDTO[] }) {
           <Select
             id="lot-label-layout"
             value={layout}
-            onChange={(event) => setLayout(event.target.value === 'roll' ? 'roll' : 'sheet')}
+            onChange={(event) => setLayout(parseLabelLayout(event.target.value))}
           >
             <option value="sheet">Folha A4</option>
             <option value="roll">Bobina horizontal — 2 colunas de 50 × 30 mm</option>
+            <option value="roll-rotated">Bobina girada 90° — 2 etiquetas de 50 × 30 mm</option>
           </Select>
         </Field>
         <Button type="submit" disabled={!valid}>
