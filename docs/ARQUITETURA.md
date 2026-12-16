@@ -168,7 +168,7 @@ A migration 014 adiciona `customers.birth_date` como `date` opcional, sem preenc
 
 O catálogo gera um código sequencial com prefixo `LH` ao cadastrar uma variante sem código informado. O índice único continua protegendo o campo usado na busca online e no catálogo offline do PDV. A migration preserva os códigos existentes e marca os novos códigos internos como imutáveis no PostgreSQL. A rota `POST /variants/:id/barcode` exige `product:write`, retorna o código existente em reenvios e registra auditoria apenas quando gera um código.
 
-As etiquetas usam Code 128 e a impressão nativa do navegador. O frontend pagina o documento em uma grade A4 de até 24 etiquetas por folha ou em uma etiqueta por página para bobina. Quantidades de cópias pertencem ao documento de impressão e não geram movimentações.
+As etiquetas usam Code 128 e a impressão nativa do navegador. O frontend pagina o documento em uma grade A4 de até 24 etiquetas por folha ou em páginas de bobina de 100 × 30 mm com duas colunas de 50 × 30 mm. Cada cópia ocupa uma coluna. Se o total for ímpar, a última página usa apenas a coluna esquerda. Quantidades de cópias pertencem ao documento de impressão e não geram movimentações.
 
 ### Exclusão e arquivamento no catálogo
 
