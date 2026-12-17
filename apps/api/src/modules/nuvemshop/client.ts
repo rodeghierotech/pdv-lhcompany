@@ -49,6 +49,7 @@ export function mapVariant(productId: string, v: any): RemoteVariant {
     sku: str(v.sku),
     barcode: str(v.barcode),
     priceCents: toCents(v.price),
+    costCents: typeof v.cost === 'string' || typeof v.cost === 'number' ? toCents(v.cost) : null,
     stock: Number.isFinite(stock as number) ? stock : null,
     locationCount: levels.length,
   };

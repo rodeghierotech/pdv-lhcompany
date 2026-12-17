@@ -488,10 +488,10 @@ function Products() {
           )}
         </div>
         <p className="text-xs text-muted-foreground">
-          Cria produtos novos pelo SKU, com preço da loja e estoque inicial auditado; produtos
-          existentes são apenas vinculados, sem alteração. SKUs ausentes ou duplicados são
-          ignorados. O custo inicial fica em R$ 0,00 quando a loja não o informa; depois da
-          importação, o PDV é a fonte do estoque.
+          Cria variantes novas pelo SKU com preço, custo informado pela loja e estoque inicial
+          auditado. Variantes existentes mantêm seus dados. SKUs ausentes ou duplicados são
+          ignorados. Sem um custo válido, o cadastro começa com R$ 0,00. Após a importação, o PDV é
+          a fonte do estoque.
         </p>
         {list.error && <ErrorNotice error={list.error} />}
         {list.isLoading && <LoadingSkeleton label="Carregando produtos da integração" />}

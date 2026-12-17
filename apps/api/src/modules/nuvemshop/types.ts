@@ -6,6 +6,7 @@ export interface RemoteVariant {
   sku: string | null;
   barcode: string | null;
   priceCents: number | null;
+  costCents: number | null;
   /** null = estoque ilimitado / não gerenciado. */
   stock: number | null;
   /** Locations com nível de estoque (se a loja usa múltiplas locations). */

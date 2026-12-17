@@ -93,7 +93,7 @@ O card de indicadores usa duas, três ou seis colunas conforme a largura dispon�
 
 Abas: Resumo, Produtos, Pendências, Pedidos online, Fila de estoque, Eventos (`role="tablist"`). Selos: verde = `confirmado pela loja`/processado, âmbar = pendente/enviando, vermelho = falha/conflito, cinza = ignorado/cancelado. Regra: o estoque só aparece como sincronizado quando a fila está vazia **e** há confirmação externa registrada; caso contrário o resumo exibe "Estoque NÃO confirmado". Ações que alteram a loja ou sobrescrevem estoque pedem confirmação.
 
-Em Produtos, “Importar e cadastrar produtos” pede confirmação antes de criar variantes novas pelo SKU e importar o saldo como entrada inicial auditada. Variantes já existentes são vinculadas sem alteração; o resultado informa cadastros, vínculos e itens ignorados com os respectivos motivos. O texto informa que o custo inicial fica em zero quando a loja não o fornece.
+Em Produtos, “Importar e cadastrar produtos” pede confirmação antes de criar variantes novas pelo SKU e importar o saldo como entrada inicial auditada. Variantes já existentes são vinculadas sem alteração; o resultado informa cadastros, vínculos e itens ignorados com os respectivos motivos. O texto informa que o custo da loja é usado no cadastro e que valores ausentes ou inválidos resultam em zero.
 
 Se a Nuvemshop recusar a importação por falta de permissão, a mensagem orienta a verificar as permissões da integração.
 

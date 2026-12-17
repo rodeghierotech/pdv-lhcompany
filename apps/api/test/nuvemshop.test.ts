@@ -53,6 +53,7 @@ class FakeNuvemshop implements NuvemshopApi {
       sku,
       barcode: null,
       priceCents: 10000,
+      costCents: null,
       stock,
       locationCount,
     });
@@ -221,6 +222,7 @@ async function manualLinkFixture(localSku: string, externalSku: string | null = 
     sku: externalSku,
     barcode: null,
     priceCents: 10000,
+    costCents: null,
     stock: 5,
     locationCount: 1,
   });
@@ -315,8 +317,10 @@ describe('importação do catálogo Nuvemshop', () => {
 
     fake.addVariant('remote-match', 'catalog-product', 'MATCH-1', 9);
     fake.variants.get('remote-match')!.priceCents = 55000;
+    fake.variants.get('remote-match')!.costCents = 27500;
     fake.addVariant('remote-new', 'catalog-product', 'NEW-1', 7);
     fake.variants.get('remote-new')!.priceCents = 34500;
+    fake.variants.get('remote-new')!.costCents = 12675;
     fake.addVariant('remote-duplicate-a', 'duplicate-product-a', 'DUP-1', 4);
     fake.addVariant('remote-duplicate-b', 'duplicate-product-b', 'DUP-1', 5);
     fake.variants.set('remote-no-sku', {
@@ -325,6 +329,7 @@ describe('importação do catálogo Nuvemshop', () => {
       sku: null,
       barcode: null,
       priceCents: 10000,
+      costCents: null,
       stock: 2,
       locationCount: 1,
     });
@@ -349,17 +354,18 @@ describe('importação do catálogo Nuvemshop', () => {
 
       expect(await stockOf(existing)).toBe(3);
       const [unchanged] = await queue(
-        `select v.price_cents as "priceCents", p.name
+        `select v.price_cents as "priceCents", v.cost_cents as "costCents", p.name
          from product_variants v join products p on p.id = v.product_id where v.id = $1`,
         [existing.id],
       );
-      expect(unchanged).toEqual({ priceCents: 10000, name: 'Produto já cadastrado' });
+      expect(unchanged).toEqual({ priceCents: 10000, costCents: 0, name: 'Produto já cadastrado' });
       const [createdRow] = await queue(
-        `select v.id, v.sku, v.price_cents as "priceCents"
+        `select v.id, v.sku, v.price_cents as "priceCents", v.cost_cents as "costCents"
          from product_variants v where v.sku = 'NEW-1'`,
       );
       const created = createdRow as V;
       expect(created.priceCents).toBe(34500);
+      expect(createdRow?.costCents).toBe(12675);
       expect(await stockOf(created)).toBe(7);
       const [movement] = await queue(
         `select m.type, m.quantity_delta, m.reason, b.unit_cost_cents
@@ -371,7 +377,7 @@ describe('importação do catálogo Nuvemshop', () => {
         type: 'entrada',
         quantity_delta: 7,
         reason: 'Importação inicial Nuvemshop',
-        unit_cost_cents: 0,
+        unit_cost_cents: 12675,
       });
       expect(
         await queue(

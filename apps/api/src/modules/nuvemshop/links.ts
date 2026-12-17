@@ -42,13 +42,14 @@ interface ImportCandidate {
   sku: string;
   barcode: string | null;
   priceCents: number;
+  costCents: number;
   initialStock: number;
 }
 
 const IMPORT_STOCK_REASON = 'Importação inicial Nuvemshop';
 const SKU_PATTERN = /^[A-Za-z0-9._\-/]{1,64}$/;
 const MAX_STOCK = 1_000_000;
-const MAX_PRICE_CENTS = 2_147_483_647;
+const MAX_CENTS = 2_147_483_647;
 
 /** Cadastra variantes ausentes, vincula por SKU e importa estoque inicial uma única vez. */
 export async function importCatalog(
@@ -198,7 +199,7 @@ export async function importCatalog(
         variant.priceCents === null ||
         !Number.isInteger(variant.priceCents) ||
         variant.priceCents < 0 ||
-        variant.priceCents > MAX_PRICE_CENTS
+        variant.priceCents > MAX_CENTS
       ) {
         skip('price_unavailable');
         continue;
@@ -234,6 +235,13 @@ export async function importCatalog(
         sku,
         barcode,
         priceCents: variant.priceCents,
+        costCents:
+          variant.costCents !== null &&
+          Number.isInteger(variant.costCents) &&
+          variant.costCents > 0 &&
+          variant.costCents <= MAX_CENTS
+            ? variant.costCents
+            : 0,
         initialStock: variant.stock ?? 0,
       });
       candidatesByProduct.set(product.id, candidates);
@@ -246,7 +254,7 @@ export async function importCatalog(
       sku: candidate.sku,
       ...(candidate.barcode ? { barcode: candidate.barcode } : {}),
       priceCents: candidate.priceCents,
-      costCents: 0,
+      costCents: candidate.costCents,
       minStock: 0,
       initialStock: candidate.initialStock,
     });
