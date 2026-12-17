@@ -492,6 +492,14 @@ export async function addVariant(
   }
 }
 
+export async function fillMissingVariantCost(db: Db, variantId: string, costCents: number) {
+  const result = await db.query(
+    'update product_variants set cost_cents = $2 where id = $1 and cost_cents = 0',
+    [variantId, costCents],
+  );
+  return result.rowCount === 1;
+}
+
 export async function updateVariant(
   pool: pg.Pool,
   id: string,

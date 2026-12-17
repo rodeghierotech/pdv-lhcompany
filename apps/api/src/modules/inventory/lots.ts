@@ -7,6 +7,43 @@ import { errors } from '../../shared/errors.js';
 import { escapeLike } from '../../shared/validate.js';
 import { recordAudit } from '../audit/service.js';
 
+export async function correctInitialImportLotCosts(
+  db: Db,
+  {
+    variantId,
+    reason,
+    cost,
+    apply,
+  }: { variantId: string; reason: string; cost: number; apply: boolean },
+) {
+  const lots = await many<{ id: string; eligible: boolean }>(
+    db,
+    `select b.id, (b.unit_cost_cents = 0 and c.batch_id is null) as eligible
+     from stock_batches b
+     left join stock_lot_cost_corrections c on c.batch_id = b.id
+     where b.variant_id = $1 and b.note = $2 and exists (
+       select 1 from stock_movements m
+       where m.batch_id = b.id and m.variant_id = $1 and m.type = 'entrada' and m.reason = $2
+     )`,
+    [variantId, reason],
+  );
+  const eligible = lots.filter((lot) => lot.eligible).map((lot) => lot.id);
+  if (!apply || eligible.length === 0) {
+    return { identified: lots.length > 0, changed: eligible };
+  }
+  await db.query('select variant_id from stock_levels where variant_id = $1 for update', [
+    variantId,
+  ]);
+  const inserted = await many<{ batch_id: string }>(
+    db,
+    `insert into stock_lot_cost_corrections (batch_id, unit_cost_cents)
+     select batch_id, $2 from unnest($1::uuid[]) as batches(batch_id)
+     on conflict (batch_id) do nothing returning batch_id`,
+    [eligible, cost],
+  );
+  return { identified: lots.length > 0, changed: inserted.map((row) => row.batch_id) };
+}
+
 export async function listLots(db: Db, query: StockLotQuery) {
   const params = [
     query.productId ?? null,
@@ -31,8 +68,8 @@ export async function listLots(db: Db, query: StockLotQuery) {
       p.id as "productId", p.name as "productName", v.id as "variantId", v.sku,
       v.price_cents as "priceCents", v.color, v.size,
       b.received_at as "receivedAt", greatest(coalesce(b.opening_balance, b.quantity), 0) as "receivedQuantity",
-      b.unit_cost_cents as "unitCostCents", b.freight_cents as "freightCents", b.note,
-      greatest(coalesce(b.opening_balance, b.quantity), 0)::bigint * b.unit_cost_cents + b.freight_cents as "totalCostCents"
+      s.unit_cost_cents as "unitCostCents", b.freight_cents as "freightCents", b.note,
+      greatest(coalesce(b.opening_balance, b.quantity), 0)::bigint * s.unit_cost_cents + b.freight_cents as "totalCostCents"
      ${from} order by b.received_at desc, b.lot_code desc limit $4 offset $5`,
     [...params, query.pageSize, (query.page - 1) * query.pageSize],
   );
@@ -136,7 +173,7 @@ export async function sellableLots(db: Db, variantIds: string[]) {
   >(
     db,
     `select b.id, b.lot_code as code, s.balance, b.variant_id as "variantId",
-            b.quantity, b.unit_cost_cents, b.freight_cents
+            b.quantity, s.unit_cost_cents, b.freight_cents
      from stock_batches b join stock_lot_balances s on s.batch_id = b.id
      where b.variant_id = any($1::uuid[]) and s.balance > 0 order by b.received_at, b.lot_code`,
     [variantIds],

@@ -20,6 +20,7 @@ import {
 } from './events.js';
 import type { WebhookPayload } from './events.js';
 import { createLink, importCatalog, listLinkOverview, removeLink } from './links.js';
+import { correctImportedCosts } from './imported-costs.js';
 import { retryOutbox } from './outbox.js';
 import { reconcileStock, resolveIssue, sweepOrders } from './reconcile.js';
 import { runCycle } from './worker.js';
@@ -182,6 +183,18 @@ export const nuvemshopRoutes: FastifyPluginAsync<{ deps: NuvemshopDeps }> = asyn
         request.log.warn(log, 'a Nuvemshop recusou uma consulta durante a importação do catálogo');
       }
       throw mapNuvemshopError(error);
+    }
+  });
+  app.post(`${base}/catalog/correct-costs`, manage, async (request) => {
+    const { storeId, apply } = parse(
+      z.object({ storeId: z.string().regex(/^\d+$/).max(30), apply: z.boolean() }),
+      request.body,
+    );
+    try {
+      return await correctImportedCosts(deps, storeId, apply, request.actor.id);
+    } catch (error) {
+      if (error instanceof NuvemshopError) throw mapNuvemshopError(error);
+      throw error;
     }
   });
   app.get(`${base}/links`, read, async (request) => {

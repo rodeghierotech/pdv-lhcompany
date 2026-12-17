@@ -16,7 +16,7 @@ export { sellableLots } from './lots.js';
 export function getLotBalance(db: pg.PoolClient, variantId: string, batchId: string) {
   return maybeOne<{ balance: number; unit_cost_cents: number }>(
     db,
-    `select s.balance, b.unit_cost_cents from stock_lot_balances s join stock_batches b on b.id = s.batch_id
+    `select s.balance, s.unit_cost_cents from stock_lot_balances s
      where s.variant_id = $1 and s.batch_id = $2`,
     [variantId, batchId],
   );

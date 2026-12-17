@@ -172,6 +172,8 @@ As etiquetas usam Code 128 e a impressão nativa do navegador. O frontend pagina
 
 O CSS de impressão centraliza o conteúdo dentro da área de cada adesivo da bobina, com recuo de 3 mm no topo e 1 mm nos demais lados. A fila de etiquetas usa a memória da aba e é compartilhada pelos diálogos de produtos e lotes. Ela mantém a seleção até a limpeza manual ou a recarga da página. A impressão nativa pode ser cancelada pelo operador, por isso abrir a impressão mantém a fila disponível. Nas etiquetas por lote, o código de barras continua identificando o lote para leitura no caixa.
 
+O acerto de custos da Nuvemshop confere SKU único e IDs do vínculo ativo antes de preencher o custo zerado da variante importada. A migration 018 grava uma correção imutável por lote inicial importado e expõe seu custo efetivo nas consultas e nas novas alocações de saída. O lote original, as alocações históricas e as quantidades são preservados.
+
 ### Exclusão e arquivamento no catálogo
 
 A rota `DELETE /variants/:id` exige `product:write`, registra auditoria e permite excluir somente variantes sem referências de histórico ou integração. A migration 012 permite que a projeção vazia de saldo acompanhe a exclusão. As referências de vendas, lotes, movimentos e integração continuam impedindo a exclusão. O arquivamento usa `active: false` na edição da variante e mantém todos os vínculos.

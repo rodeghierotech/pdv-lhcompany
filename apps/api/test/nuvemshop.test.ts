@@ -21,6 +21,7 @@ import {
   getStatus,
 } from '../src/modules/nuvemshop/connection.js';
 import { createLink, importCatalog } from '../src/modules/nuvemshop/links.js';
+import { correctImportedCosts } from '../src/modules/nuvemshop/imported-costs.js';
 import { runCycle } from '../src/modules/nuvemshop/worker.js';
 import {
   createNuvemshopClient,
@@ -301,6 +302,48 @@ const issues = async (kind: string) =>
   queue("select * from integration_issues where kind = $1 and status = 'aberto'", [kind]);
 
 describe('importação do catálogo Nuvemshop', () => {
+  it('corrige o custo importado sem alterar saldos ou registros originais e pode ser repetido', async () => {
+    fake.addVariant('cost-variant', 'cost-product', 'COST-1', 7);
+    await importCatalog(deps, ctx.users.gerente.id);
+    fake.variants.get('cost-variant')!.costCents = 12675;
+
+    const app = await fakeIntegrationApp();
+    try {
+      const forbidden = await app.inject({
+        method: 'POST',
+        url: '/integrations/nuvemshop/catalog/correct-costs',
+        headers: auth(app.signAccessToken(ctx.users.vendedor)),
+        payload: { storeId: STORE, apply: true },
+      });
+      expect(forbidden.statusCode).toBe(403);
+    } finally {
+      await app.close();
+    }
+    expect(await correctImportedCosts(deps, STORE, false)).toMatchObject({ variants: 1, lots: 1 });
+    expect(await correctImportedCosts(deps, STORE, true)).toMatchObject({ variants: 1, lots: 1 });
+    expect(await correctImportedCosts(deps, STORE, true)).toMatchObject({ variants: 0, lots: 0 });
+    await expect(correctImportedCosts(deps, '9999', true)).rejects.toThrow('loja solicitada');
+
+    const [row] = await queue(
+      `select v.cost_cents, b.unit_cost_cents as original_cost, s.unit_cost_cents as effective_cost,
+              s.balance, sl.quantity as stock, a.cost_cents as original_allocation
+       from product_variants v
+       join stock_batches b on b.variant_id = v.id
+       join stock_lot_balances s on s.batch_id = b.id
+       join stock_levels sl on sl.variant_id = v.id
+       join stock_lot_allocations a on a.batch_id = b.id
+       where v.sku = 'COST-1'`,
+    );
+    expect(row).toMatchObject({
+      cost_cents: 12675,
+      original_cost: 0,
+      effective_cost: 12675,
+      balance: 7,
+      stock: 7,
+      original_allocation: '0',
+    });
+  });
+
   it('cadastra variantes novas, vincula SKU existente sem alterar e não duplica o estoque ao repetir', async () => {
     const existingResponse = await ctx.app.inject({
       method: 'POST',

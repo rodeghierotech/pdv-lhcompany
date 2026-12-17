@@ -97,6 +97,8 @@ Em Produtos, “Importar e cadastrar produtos” pede confirmação antes de cri
 
 Se a Nuvemshop recusar a importação por falta de permissão, a mensagem orienta a verificar as permissões da integração.
 
+Em Integrações → Produtos, **Conferir custos importados** mostra quantas variantes e lotes têm custo elegível para acerto. **Aplicar correção de custos** pede confirmação e informa o total corrigido. A lista de lotes mostra o custo efetivo após o acerto.
+
 No vínculo manual, a sugestão por SKU só aparece quando há uma única variante correspondente no catálogo importado. SKU duplicado, sem correspondência ou variante indisponível recebem indicação própria; a ação confirma a correspondência no backend antes de criar o vínculo.
 
 ## Acessibilidade

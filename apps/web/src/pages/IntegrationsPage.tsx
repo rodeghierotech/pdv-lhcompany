@@ -381,7 +381,62 @@ function Summary({ status }: { status: IntegrationStatus }) {
   );
 }
 
-function Products() {
+function ImportedCostCorrection({ storeId }: { storeId: string }) {
+  const queryClient = useQueryClient();
+  const [preview, setPreview] = useState<{ variants: number; lots: number } | null>(null);
+  const correction = useMutation({
+    mutationFn: (apply: boolean) =>
+      api<{ checked: number; variants: number; lots: number }>(
+        '/integrations/nuvemshop/catalog/correct-costs',
+        { method: 'POST', body: { storeId, apply }, timeoutMs: 60_000 },
+      ),
+    onSuccess: (result, apply) => {
+      if (!apply) {
+        setPreview(result);
+        return;
+      }
+      setPreview(null);
+      toast.success(
+        `Custos corrigidos em ${result.variants} variante(s) e ${result.lots} lote(s).`,
+      );
+      for (const key of ['products', 'product', 'lots', 'pos-search']) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
+    },
+    onError: (error) => toast.error(describeApiError(error)),
+  });
+
+  return (
+    <div className="space-y-2 rounded-md border p-3">
+      <Button
+        variant="outline"
+        disabled={correction.isPending}
+        onClick={() => correction.mutate(false)}
+      >
+        Conferir custos importados
+      </Button>
+      {preview && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm text-muted-foreground" role="status">
+            {preview.variants} variante(s) e {preview.lots} lote(s) com custo disponível para
+            corrigir.
+          </p>
+          {preview.variants + preview.lots > 0 && (
+            <ConfirmAction
+              trigger={<Button disabled={correction.isPending}>Aplicar correção de custos</Button>}
+              title="Corrigir custos da importação"
+              description="Preenche os custos zerados identificados na loja. Quantidades, vínculos e vendas já registradas são preservados."
+              confirmLabel="Aplicar correção"
+              onConfirm={() => correction.mutateAsync(true)}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Products({ storeId }: { storeId?: string }) {
   const { can } = useAuth();
   const invalidate = useInvalidate();
   const [filter, setFilter] = useState<'todos' | 'vinculados' | 'nao_vinculados'>('nao_vinculados');
@@ -493,6 +548,7 @@ function Products() {
           ignorados. Sem um custo válido, o cadastro começa com R$ 0,00. Após a importação, o PDV é
           a fonte do estoque.
         </p>
+        {manage && storeId && <ImportedCostCorrection key={storeId} storeId={storeId} />}
         {list.error && <ErrorNotice error={list.error} />}
         {list.isLoading && <LoadingSkeleton label="Carregando produtos da integração" />}
         <ul className="divide-y">
@@ -864,7 +920,13 @@ export function IntegrationsPage() {
       </div>
       {tab === 'resumo' && status.isLoading && <LoadingSkeleton label="Carregando conexão" />}
       {tab === 'resumo' && status.data && <Summary status={status.data} />}
-      {tab === 'produtos' && <Products />}
+      {tab === 'produtos' && (
+        <Products
+          storeId={
+            status.data?.connection?.status === 'ativa' ? status.data.connection.storeId : undefined
+          }
+        />
+      )}
       {tab === 'pendencias' && <Issues />}
       {tab === 'pedidos' && <Orders />}
       {tab === 'estoque' && <Outbox />}
