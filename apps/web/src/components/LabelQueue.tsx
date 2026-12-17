@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { printLabels } from '@/lib/printLabels';
-import type { LabelJob, LabelLayout } from '@/lib/printLabels';
+import type { LabelJob } from '@/lib/printLabels';
 
 const maxQueuedCopies = 500;
 const listeners = new Set<() => void>();
@@ -23,15 +23,7 @@ function updateQueue(jobs: LabelJob[]) {
 const getQueue = () => queuedJobs;
 const countCopies = (jobs: LabelJob[]) => jobs.reduce((sum, job) => sum + job.copies, 0);
 
-export function LabelQueue({
-  jobs,
-  layout,
-  valid,
-}: {
-  jobs: LabelJob[];
-  layout: LabelLayout;
-  valid: boolean;
-}) {
+export function LabelQueue({ jobs, valid }: { jobs: LabelJob[]; valid: boolean }) {
   const queue = useSyncExternalStore(subscribe, getQueue);
   const total = countCopies(queue);
 
@@ -57,7 +49,7 @@ export function LabelQueue({
           variant="outline"
           disabled={total === 0}
           onClick={() =>
-            printLabels(queue, layout, () => toast.error('Não foi possível abrir a impressão'))
+            printLabels(queue, () => toast.error('Não foi possível abrir a impressão'))
           }
         >
           Imprimir fila

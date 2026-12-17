@@ -45,12 +45,12 @@ Button, Input, Label, Badge, Card, Table, Dialog, Toaster (sonner). Novos compon
 - No Painel, **Aniversariantes de hoje** é um card compacto com links para as fichas dos clientes. O aviso flutuante aparece nas telas autenticadas, acima da navegação no celular, e pode ser dispensado até o próximo dia.
 
 - No detalhe do produto, **Etiquetas** abre a seleção de cópias por variante. O botão da linha abre o mesmo diálogo para uma única variante, com uma cópia inicial. Para variantes sem código, quem pode editar o catálogo pode escolher **Gerar código** no diálogo.
-- Em produtos e lotes, **Adicionar à fila** guarda a seleção para juntar etiquetas de outros itens. **Imprimir fila** envia tudo no formato selecionado. Após conferir a impressão, **Limpar fila** libera a seleção para o próximo trabalho.
+- Em produtos e lotes, **Adicionar à fila** guarda a seleção para juntar etiquetas de outros itens. **Imprimir fila** envia tudo na bobina horizontal. Após conferir a impressão, **Limpar fila** libera a seleção para o próximo trabalho.
 - Na bobina, o nome, o preço e o código de barras formam um bloco centralizado na área interna do adesivo, com mais folga no topo.
 - Na etiqueta por lote, a linha abaixo do produto mostra o tamanho cadastrado, incluindo “Único”. Se o tamanho estiver vazio, a linha fica em branco.
 - A lixeira da variante abre um diálogo com **Arquivar** e **Excluir definitivamente**. Uma variante arquivada aparece como inativa, e pode ser reativada na edição.
 - **Remover produto** oferece as mesmas opções no detalhe do produto. O diálogo informa que a exclusão inclui as variantes. Após arquivar, o botão **Reativar** fica disponível.
-- O diálogo permite escolher Folha A4, Bobina horizontal ou Bobina girada 90°. A folha A4 comporta até 24 etiquetas de 60 × 30 mm em três colunas. Na bobina, cada cópia ocupa um adesivo de 50 × 30 mm. A opção horizontal distribui dois adesivos da esquerda para a direita em uma página de 100 × 30 mm. A opção girada roda a fileira inteira em uma página de 30 × 100 mm. Cada etiqueta mostra produto, cor e tamanho quando cadastrados, preço atual de venda em destaque, barras Code 128 e o código em texto.
+- O formato fixo de impressão é a bobina horizontal. Cada cópia ocupa um adesivo de 50 × 30 mm. O formato distribui dois adesivos da esquerda para a direita em uma página de 100 × 30 mm. Cada etiqueta mostra produto, cor e tamanho quando cadastrados, preço atual de venda em destaque, barras Code 128 e o código em texto.
 
 - **Painel (`/painel`)**: KPIs com a definição visível (faturamento ≠ recebido); gráfico SVG de barras agrupadas com `role="img"` e `<title>` por dia; grids usam `min-w-0` nos filhos para tabelas rolarem dentro do cartão em telas estreitas.
 - **Login**: cartão central com a marca da loja, campos de e-mail e senha e ação de entrar. O campo mantém o rótulo acessível “Senha” e o controle alterna entre “Mostrar senha” e “Ocultar senha”. Os campos usam as cores do tema.
@@ -94,6 +94,8 @@ O card de indicadores usa duas, três ou seis colunas conforme a largura dispon�
 Abas: Resumo, Produtos, Pendências, Pedidos online, Fila de estoque, Eventos (`role="tablist"`). Selos: verde = `confirmado pela loja`/processado, âmbar = pendente/enviando, vermelho = falha/conflito, cinza = ignorado/cancelado. Regra: o estoque só aparece como sincronizado quando a fila está vazia **e** há confirmação externa registrada; caso contrário o resumo exibe "Estoque NÃO confirmado". Ações que alteram a loja ou sobrescrevem estoque pedem confirmação.
 
 Em Produtos, “Importar e cadastrar produtos” pede confirmação antes de criar variantes novas pelo SKU e importar o saldo como entrada inicial auditada. Variantes já existentes são vinculadas sem alteração; o resultado informa cadastros, vínculos e itens ignorados com os respectivos motivos. O texto informa que o custo inicial fica em zero quando a loja não o fornece.
+
+Se a Nuvemshop recusar a importação por falta de permissão, a mensagem orienta a verificar as permissões da integração.
 
 No vínculo manual, a sugestão por SKU só aparece quando há uma única variante correspondente no catálogo importado. SKU duplicado, sem correspondência ou variante indisponível recebem indicação própria; a ação confirma a correspondência no backend antes de criar o vínculo.
 

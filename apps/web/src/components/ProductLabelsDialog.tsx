@@ -8,11 +8,10 @@ import { LabelQueue } from '@/components/LabelQueue';
 import { ErrorNotice } from '@/components/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
-import { Field, Input, Select } from '@/components/ui/form';
+import { Input } from '@/components/ui/form';
 import { api } from '@/lib/api';
 import { encodeBarcode } from '@/lib/barcode';
-import { parseLabelLayout, printLabels } from '@/lib/printLabels';
-import type { LabelLayout } from '@/lib/printLabels';
+import { printLabels } from '@/lib/printLabels';
 
 const MAX_COPIES = 100;
 const MAX_BATCH = 500;
@@ -30,7 +29,6 @@ export function ProductLabelsDialog({
 }) {
   const queryClient = useQueryClient();
   const [counts, setCounts] = useState<Record<string, string>>({});
-  const [layout, setLayout] = useState<LabelLayout>('roll');
   const variants = product.variants.filter((variant) => !variantId || variant.id === variantId);
   const generate = useMutation({
     mutationFn: (id: string) =>
@@ -82,7 +80,7 @@ export function ProductLabelsDialog({
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!valid) return;
-    printLabels(jobs, layout, () => toast.error('Não foi possível abrir a impressão de etiquetas'));
+    printLabels(jobs, () => toast.error('Não foi possível abrir a impressão de etiquetas'));
   }
 
   return (
@@ -143,17 +141,9 @@ export function ProductLabelsDialog({
               </div>
             ))}
           </div>
-          <Field label="Formato de impressão" htmlFor="label-layout">
-            <Select
-              id="label-layout"
-              value={layout}
-              onChange={(event) => setLayout(parseLabelLayout(event.target.value))}
-            >
-              <option value="sheet">Folha A4 — até 24 etiquetas por folha</option>
-              <option value="roll">Bobina horizontal — 2 colunas de 50 × 30 mm</option>
-              <option value="roll-rotated">Bobina girada 90° — 2 etiquetas de 50 × 30 mm</option>
-            </Select>
-          </Field>
+          <p className="text-sm text-muted-foreground">
+            Bobina horizontal — 2 colunas de 50 × 30 mm
+          </p>
           <ErrorNotice error={generate.error} />
           {total > MAX_BATCH && (
             <p role="alert" className="text-sm text-destructive">
@@ -168,7 +158,7 @@ export function ProductLabelsDialog({
               <Printer /> Imprimir
             </Button>
           </div>
-          <LabelQueue jobs={jobs} layout={layout} valid={valid} />
+          <LabelQueue jobs={jobs} valid={valid} />
         </form>
       </DialogContent>
     </Dialog>

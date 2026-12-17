@@ -166,9 +166,24 @@ export const nuvemshopRoutes: FastifyPluginAsync<{ deps: NuvemshopDeps }> = asyn
     return { restockOnCancel };
   });
 
-  app.post(`${base}/catalog/import`, manage, async (request) =>
-    importCatalog(deps, request.actor.id),
-  );
+  app.post(`${base}/catalog/import`, manage, async (request) => {
+    try {
+      return await importCatalog(deps, request.actor.id);
+    } catch (error) {
+      if (!(error instanceof NuvemshopError)) throw error;
+      const log = {
+        event: 'nuvemshop.catalog_import_upstream_error',
+        classification: error.kind,
+        upstreamStatus: error.status ?? null,
+      };
+      if (error.kind === 'transient' || (error.status !== undefined && error.status >= 500)) {
+        request.log.error(log, 'falha técnica na Nuvemshop durante a importação do catálogo');
+      } else {
+        request.log.warn(log, 'a Nuvemshop recusou uma consulta durante a importação do catálogo');
+      }
+      throw mapNuvemshopError(error);
+    }
+  });
   app.get(`${base}/links`, read, async (request) => {
     const q = parse(
       z.object({

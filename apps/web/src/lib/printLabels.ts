@@ -9,55 +9,33 @@ export interface LabelJob {
   copies: number;
 }
 
-export type LabelLayout = 'sheet' | 'roll' | 'roll-rotated';
-
-export function parseLabelLayout(value: string): LabelLayout {
-  return value === 'roll' || value === 'roll-rotated' ? value : 'sheet';
-}
-
-const sheetColumns = 3;
-const sheetRows = 8;
 const rollColumns = 2;
 const rollLabelWidthMm = 50;
 const rollLabelHeightMm = 30;
 const rollInsetMm = 1;
 const rollWidthMm = rollColumns * rollLabelWidthMm;
 
-export function paginateLabels<T>(labels: T[], layout: LabelLayout): T[][] {
-  const perPage = layout === 'sheet' ? sheetColumns * sheetRows : rollColumns;
+export function paginateLabels<T>(labels: T[]): T[][] {
   const pages: T[][] = [];
-  for (let start = 0; start < labels.length; start += perPage) {
-    pages.push(labels.slice(start, start + perPage));
+  for (let start = 0; start < labels.length; start += rollColumns) {
+    pages.push(labels.slice(start, start + rollColumns));
   }
   return pages;
 }
 
-const documentTemplate = (layout: LabelLayout) => {
-  const rollSize =
-    layout === 'roll-rotated'
-      ? `${rollLabelHeightMm}mm ${rollWidthMm}mm`
-      : `${rollWidthMm}mm ${rollLabelHeightMm}mm`;
-  const pageStyle =
-    layout === 'sheet' ? 'size: A4 portrait; margin: 8mm;' : `size: ${rollSize}; margin: 0;`;
-  return `<!doctype html>
+const documentTemplate = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>Etiquetas de produtos</title>
 <style>
-  @page { ${pageStyle} }
+  @page { size: ${rollWidthMm}mm ${rollLabelHeightMm}mm; margin: 0; }
   body { margin: 0; font: 9pt Arial, sans-serif; color: #000; }
   section { break-inside: avoid; }
   section + section { break-before: page; }
-  .sheet { display: grid; grid-template-columns: repeat(${sheetColumns}, 60mm);
-    grid-auto-rows: 30mm; gap: 2mm; }
   .roll { display: grid; width: ${rollWidthMm}mm;
     height: ${rollLabelHeightMm}mm; grid-template-columns: repeat(${rollColumns}, ${rollLabelWidthMm}mm);
     grid-template-rows: ${rollLabelHeightMm}mm; }
   .roll article { display: flex; flex-direction: column; justify-content: safe center;
     height: 100%; padding: 3mm ${rollInsetMm}mm ${rollInsetMm}mm; }
   .roll article > * { flex-shrink: 0; }
-  .roll-rotated { position: relative; overflow: hidden;
-    width: ${rollLabelHeightMm}mm; height: ${rollWidthMm}mm; }
-  .roll-rotated > .roll { position: absolute; top: 0; left: ${rollLabelHeightMm}mm;
-    transform-origin: top left; transform: rotate(90deg); }
   article { box-sizing: border-box; width: 100%; padding: 1.5mm;
     text-align: center; break-inside: avoid; }
   strong, .detail { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -66,10 +44,9 @@ const documentTemplate = (layout: LabelLayout) => {
     height: 8mm; margin: 0.5mm auto 0; }
   code { font-size: 8pt; overflow-wrap: anywhere; }
 </style></head><body></body></html>`;
-};
 
-/** Abre a impressão nativa com etiquetas paginadas conforme a mídia. */
-export function printLabels(jobs: LabelJob[], layout: LabelLayout, onError: () => void) {
+/** Abre a impressão nativa de uma fileira da bobina por página. */
+export function printLabels(jobs: LabelJob[], onError: () => void) {
   const printId = 'product-label-print-frame';
   document.getElementById(printId)?.remove();
   const frame = document.createElement('iframe');
@@ -78,7 +55,7 @@ export function printLabels(jobs: LabelJob[], layout: LabelLayout, onError: () =
   frame.setAttribute('aria-hidden', 'true');
   frame.tabIndex = -1;
   frame.style.cssText = 'position:fixed;width:0;height:0;border:0;pointer-events:none';
-  frame.srcdoc = documentTemplate(layout);
+  frame.srcdoc = documentTemplate;
   frame.onload = () => {
     const target = frame.contentWindow;
     const doc = frame.contentDocument;
@@ -121,17 +98,10 @@ export function printLabels(jobs: LabelJob[], layout: LabelLayout, onError: () =
       for (let copy = 0; copy < copies; copy++) labels.push(article.cloneNode(true));
     }
 
-    for (const page of paginateLabels(labels, layout)) {
+    for (const page of paginateLabels(labels)) {
       const section = doc.createElement('section');
-      section.className = layout;
-      if (layout === 'roll-rotated') {
-        const row = doc.createElement('div');
-        row.className = 'roll';
-        row.append(...page);
-        section.append(row);
-      } else {
-        section.append(...page);
-      }
+      section.className = 'roll';
+      section.append(...page);
       doc.body.append(section);
     }
 

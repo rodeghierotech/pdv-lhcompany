@@ -149,6 +149,7 @@ Contratos baseados na documentação oficial (nuvemshop.dev, API versão estáve
 - [x] Adaptador de API (`client.ts`, porta `NuvemshopApi`): timeout, classificação de erros (auth/rate_limit/transient/permanent/not_found), paginação, leitura de `x-rate-limit-*`
 - [x] Credenciais: OAuth com `state` de uso único (10 min), token cifrado AES-256-GCM (chave `INTEGRATION_ENCRYPTION_KEY` ou derivada do `JWT_SECRET`), nunca exibido nem logado; desconectar apaga o token; `app/uninstalled`/`store/redact` revogam
 - [x] Importação explícita cadastra variantes novas pelo SKU e importa estoque inicial como movimentação auditada; SKUs existentes são vinculados sem alteração, e SKUs ausentes/duplicados são informados como ignorados. Repetições não duplicam cadastro nem estoque
+- [x] A rota de importação classifica erros da API da Nuvemshop, incluindo permissões recusadas.
 - [x] Webhooks: HMAC sobre o corpo cru, resposta rápida, dedupe por hash do corpo enquanto o evento não foi processado, processamento assíncrono com backoff; lojas desconhecidas ignoradas
 - [x] Pedidos: sempre busca o **estado atual** na API (eventos repetidos/fora de ordem/atrasados convergem); snapshot mais antigo descartado; não pago → sem baixa; pago → baixa 1× por item; sem estoque → pendência `sem_estoque` (nada cancelado, saldo nunca negativo); item sem vínculo → `item_nao_mapeado`; cancelado → repõe só o que foi baixado e se `restock_on_cancel`; reembolso após baixa → `reembolso_revisar` (sem estorno automático); pedido editado após baixa → `pedido_editado`; **não cria venda/pagamento físico**
 - [x] Estoque PDV → Nuvemshop: **delta** coalescido por variante (nunca valor absoluto → edição direta na loja é preservada), lease por vínculo, pré-leitura do remoto (reenvio após resposta perdida não aplica duas vezes), backoff `30 s·2ⁿ` (teto 1 h, ±25 %), 8 tentativas, 429 respeita `x-rate-limit-reset`, 401/403 → `autorizacao_invalida` (para o envio; vendas continuam). Venda física offline sincronizada depois gera o mesmo envio
@@ -233,11 +234,10 @@ Testes obrigatórios (lista da especificação §10), observabilidade, deploy Ve
 ## Etiquetas de variantes
 
 - [x] Código interno permanente ao cadastrar, geração sob demanda para variantes sem código e impressão avulsa ou em lote.
-- [x] Impressão agrupada em folha A4 ou em bobina térmica horizontal com um adesivo de 50 × 30 mm por cópia e duas colunas por avanço (página de 100 × 30 mm), com margem externa zero na bobina.
+- [x] Impressão em bobina térmica horizontal com um adesivo de 50 × 30 mm por cópia e duas colunas por avanço (página de 100 × 30 mm), com margem externa zero na bobina.
 - [x] Preço atual de venda em destaque nas etiquetas de variantes e de lotes.
 - [x] Etiquetas de lotes mostram o tamanho cadastrado da peça na linha de detalhe.
 - [ ] Validar leitura e tamanho da etiqueta na impressora térmica que a loja escolher.
-- [x] Opção de girar a fileira da bobina em 90° para teste de orientação na impressora.
 - [x] Conteúdo centralizado na altura de cada adesivo da bobina, com recuo superior de 3 mm.
 - [x] Fila de impressão compartilhada entre etiquetas de produtos e lotes na mesma aba.
 

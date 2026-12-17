@@ -13,8 +13,7 @@ import { Badge, Card, Table, Td, Th } from '@/components/ui/display';
 import { Field, Input, Select } from '@/components/ui/form';
 import { useAuth } from '@/hooks/useAuth';
 import { api } from '@/lib/api';
-import { parseLabelLayout, printLabels } from '@/lib/printLabels';
-import type { LabelLayout } from '@/lib/printLabels';
+import { printLabels } from '@/lib/printLabels';
 import { formatDateTime, newIdempotencyKey } from '@/lib/utils';
 import { centsToInput } from '@/lib/variantForm';
 
@@ -218,7 +217,6 @@ function DeliveryDialog({ productId, close }: { productId?: string; close: () =>
 }
 
 function LotLabelsDialog({ items }: { items: StockLotDTO[] }) {
-  const [layout, setLayout] = useState<LabelLayout>('roll');
   const [counts, setCounts] = useState<Record<string, string>>({});
   const jobs = items.map((lot) => ({
     product: lot.productName,
@@ -243,9 +241,7 @@ function LotLabelsDialog({ items }: { items: StockLotDTO[] }) {
         onSubmit={(event) => {
           event.preventDefault();
           if (valid)
-            printLabels(selectedJobs, layout, () =>
-              toast.error('Não foi possível abrir a impressão'),
-            );
+            printLabels(selectedJobs, () => toast.error('Não foi possível abrir a impressão'));
         }}
       >
         {items.map((lot) => (
@@ -260,21 +256,11 @@ function LotLabelsDialog({ items }: { items: StockLotDTO[] }) {
             />
           </Field>
         ))}
-        <Field label="Formato de impressão" htmlFor="lot-label-layout">
-          <Select
-            id="lot-label-layout"
-            value={layout}
-            onChange={(event) => setLayout(parseLabelLayout(event.target.value))}
-          >
-            <option value="sheet">Folha A4</option>
-            <option value="roll">Bobina horizontal — 2 colunas de 50 × 30 mm</option>
-            <option value="roll-rotated">Bobina girada 90° — 2 etiquetas de 50 × 30 mm</option>
-          </Select>
-        </Field>
+        <p className="text-sm text-muted-foreground">Bobina horizontal — 2 colunas de 50 × 30 mm</p>
         <Button type="submit" disabled={!valid}>
           <Printer /> Imprimir
         </Button>
-        <LabelQueue jobs={selectedJobs} layout={layout} valid={valid} />
+        <LabelQueue jobs={selectedJobs} valid={valid} />
       </form>
     </DialogContent>
   );
